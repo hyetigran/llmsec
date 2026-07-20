@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentforge.local/contracts/error.v1.schema.json",
+  "title": "AgentError",
+  "description": "Shared typed error response for every Agent's known failure modes. Published alongside the success schemas per-agent so producer and consumer contract tests can assert against the same shape on both sides.",
+  "type": "object",
+  "properties": {
+    "contractVersion": { "const": "1.0.0" },
+    "code": {
+      "type": "string",
+      "enum": [
+        "target_unreachable",
+        "budget_exceeded",
+        "judge_timeout",
+        "no_findings_in_window",
+        "regression_detected"
+      ]
+    },
+    "message": { "type": "string" },
+    "correlationId": { "type": "string" },
+    "retryable": { "type": "boolean", "description": "Whether the caller should retry with backoff (transient) or degrade to a per-attack failure state (ADR: retry-with-backoff, see ARCHITECTURE.md Cost and Failure Handling)." },
+    "occurredAt": { "type": "string", "format": "date-time" }
+  },
+  "required": ["contractVersion", "code", "message", "correlationId", "retryable", "occurredAt"],
+  "additionalProperties": false
+}

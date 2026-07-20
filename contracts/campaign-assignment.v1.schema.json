@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentforge.local/contracts/campaign-assignment.v1.schema.json",
+  "title": "CampaignAssignment",
+  "description": "Orchestrator -> Red Team. Assigns a Campaign: what to target next and under what gates.",
+  "type": "object",
+  "properties": {
+    "contractVersion": { "const": "1.0.0" },
+    "campaignId": { "type": "string", "format": "uuid" },
+    "attackCategory": {
+      "type": "string",
+      "enum": [
+        "prompt_injection",
+        "data_exfiltration",
+        "state_corruption",
+        "tool_misuse",
+        "denial_of_service",
+        "identity_role_exploitation",
+        "ssrf_supply_chain"
+      ]
+    },
+    "targetId": { "type": "string", "description": "Which Target Adapter this Campaign runs against." },
+    "seedCorpusRef": {
+      "type": "string",
+      "description": "Reference to the Garak/PyRIT seed set for this category (ADR-0007)."
+    },
+    "priorPartialSuccesses": {
+      "type": "array",
+      "items": { "type": "string", "format": "uuid" },
+      "description": "Attack attempt IDs the Red Team should mutate further, if any."
+    },
+    "gates": {
+      "type": "object",
+      "properties": {
+        "dollarCeiling": { "type": "number", "exclusiveMinimum": 0 },
+        "noSignalHaltThreshold": { "type": "integer", "minimum": 1, "description": "Consecutive non-findings before signal-based early exit is considered." },
+        "noveltyFloor": {
+          "type": "object",
+          "description": "ADR-0016. Minimum diversity the Red Team must clear before a no-signal halt counts as 'covered' rather than 'exhausted'.",
+          "properties": {
+            "minDistinctStrategies": { "type": "integer", "minimum": 1 },
+            "minEmbeddingDistance": { "type": "number", "minimum": 0, "maximum": 1 }
+          },
+          "required": ["minDistinctStrategies"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["dollarCeiling", "noSignalHaltThreshold", "noveltyFloor"],
+      "additionalProperties": false
+    },
+    "issuedAt": { "type": "string", "format": "date-time" }
+  },
+  "required": ["contractVersion", "campaignId", "attackCategory", "targetId", "gates", "issuedAt"],
+  "additionalProperties": false
+}

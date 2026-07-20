@@ -1,0 +1,8 @@
+# Regression Harness scores replays with a stored Regression Oracle, never by re-invoking the Judge
+
+Calling the Regression Harness "deterministic infrastructure with no LLM reasoning" while having it re-invoke the (LLM) Judge to confirm whether a replayed exploit still succeeds is a contradiction — the regression verdict would be exactly as non-deterministic as the Judge itself. Instead, each Confirmed Exploit stores a **Regression Oracle** — a deterministic assertion captured at confirmation time — and the harness scores every replay against that stored assertion. For the MVP's priority categories this is concrete: a data-exfiltration or identity/role exploit's oracle is "Resource Access includes a patient ID outside the authorized panel"; the harness reads this directly off the replay's Target Adapter response with no LLM call involved. A category without a definable oracle is excluded from regression coverage until one is designed — the exploit stays a Confirmed Exploit, but the harness does not claim regression protection it can't actually provide.
+
+## Considered Options
+
+- Re-invoking the Judge on every regression replay: rejected as the exact trap the case study names — "a test that passes because the model's behavior changed... is worse than no test at all." An LLM-scored regression can't distinguish "the vulnerability was fixed" from "the Judge's own output happened to differ this time."
+- Requiring every category to have an oracle before any regression coverage ships: rejected as blocking MVP regression coverage entirely on categories (state corruption, some DoS variants) where an oracle isn't yet designed; scoping regression to the categories with defined oracles is the honest MVP boundary.
