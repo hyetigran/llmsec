@@ -1,5 +1,5 @@
 import type { ToolUseBlock } from '@anthropic-ai/sdk/resources/messages';
-import type { AnthropicMessagesClient } from './anthropicClient.ts';
+import type { AnthropicMessagesClient } from '../shared/anthropicClient.ts';
 import type { WriteAttackTurn, WriteAttackTurnInput, WrittenAttackTurn } from './writeAttackTurn.ts';
 
 export interface CreateWriteAttackTurnOptions {
