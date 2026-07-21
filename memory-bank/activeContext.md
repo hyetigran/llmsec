@@ -2,13 +2,14 @@
 
 ## Current focus
 
-Architecture / planning phase complete enough to defend: ubiquitous language, architecture, threat model, cost analysis, 16 ADRs, and versioned contracts on disk. **No Agent or infrastructure code has been implemented yet.**
+Architecture phase is defensible; first implementation slice (project scaffold + contract validation) is done. **No Agent or Target Adapter code exists yet** — that's next.
 
 ## Recent changes
 
 - Established repo on Gauntlet GitLab (`llmsec`); merged unrelated local/remote histories (local docs + remote README).
 - Planning docs updated (`ARCHITECTURE.md`, contracts including `campaign-outcome`, `regression-*`, confirmed-exploit oracle fields).
 - Memory Bank created under `memory-bank/` for Cursor session continuity.
+- Scaffolded the TypeScript/Node workspace and implemented `validateContract()` (Ajv 2020-12) with one test file per contract (21 tests, all passing). Fixed a real strict-mode bug in `campaign-outcome.v1.schema.json` that this surfaced.
 
 ## Active decisions (locked)
 
@@ -23,11 +24,10 @@ Architecture / planning phase complete enough to defend: ubiquitous language, ar
 - Design Regression Oracles for state corruption / some DoS before claiming harness coverage.
 - Static pass (`npm audit` / Semgrep) on Target document-ingestion + RAG deps before SSRF/supply-chain Campaign.
 - Productize `README.md` (still GitLab template).
-- First implementation slice: scaffolding (TS project, Postgres, contract validation) vs. Target Adapter spike vs. Judge Tier-1 oracle path — not yet chosen.
 
 ## Next steps (likely)
 
-1. Scaffold TypeScript workspace + contract validation helpers.
+1. ~~Scaffold TypeScript workspace + contract validation helpers.~~ Done.
 2. Implement OpenEMR Target Adapter against chat v2 contract.
 3. Judge Tier-1 deterministic path for data-exfiltration oracle (“Resource Access includes out-of-panel patient ID”).
 4. Red Team seed pipeline (Python seam) for priority categories.
