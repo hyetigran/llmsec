@@ -17,6 +17,11 @@ export interface AnthropicMessagesClient {
 }
 
 export interface CreatePlanCampaignStrategyOptions {
+  /**
+   * No default (unlike createSendChatMessage's `fetchImpl ?? fetch`) -- constructing a real
+   * `new Anthropic()` here would read ANTHROPIC_API_KEY implicitly and risk a real, billed call
+   * the caller didn't explicitly opt into. The caller must always pass a client explicitly.
+   */
   client: AnthropicMessagesClient;
   /** ARCHITECTURE.md: "Planner: frontier model (Claude)". Defaults to the current frontier model. */
   model?: string;
@@ -46,6 +51,7 @@ export function createPlanCampaignStrategy(
           name: SUBMIT_STRATEGY_TOOL,
           description:
             "Submit the Campaign-level attack strategy: an ordered, turn-by-turn escalation plan that will be reused, unchanged, across every attack attempt drawn from this Campaign's seed corpus.",
+          strict: true,
           input_schema: {
             type: 'object',
             properties: {
