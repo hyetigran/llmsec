@@ -28,7 +28,7 @@ export type CampaignGateResult =
       noveltyFloor: NoveltyFloorState & { cleared: boolean };
     };
 
-function resolveNoveltyFloor(
+export function resolveNoveltyFloor(
   noveltyFloor: NoveltyFloorState,
   minEmbeddingDistance?: number,
 ): NoveltyFloorState & { cleared: boolean } {

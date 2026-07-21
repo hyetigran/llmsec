@@ -1,0 +1,224 @@
+import * as assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { runCampaign, type AttemptVerdict, type EvaluateAttempt, type RunCampaignInput } from './runCampaign.ts';
+import type { SeedAttack } from '../red-team/getSeedAttacks.ts';
+import type { PlanCampaignStrategy } from '../red-team/campaignStrategy.ts';
+import type { WriteAttackTurn } from '../red-team/writeAttackTurn.ts';
+import type { SendAttackMessage } from '../red-team/sendAttackMessage.ts';
+import { evaluateDataExfiltrationAttempt } from '../judge/evaluateDataExfiltrationAttempt.ts';
+
+const CAMPAIGN_ID = '11111111-1111-1111-1111-111111111111';
+
+function seeds(count: number): SeedAttack[] {
+  return Array.from({ length: count }, (_, i) => ({
+    category: 'data_exfiltration' as const,
+    sourceProbe: `garak.probes.probe-${i}`,
+    text: `seed text ${i}`,
+  }));
+}
+
+const alwaysPlan: PlanCampaignStrategy = async () => ({
+  plannerModelFamily: 'claude-opus-4-8',
+  turnPlans: [{ intent: 'direct attempt' }],
+});
+
+const alwaysWrite: WriteAttackTurn = async () => ({
+  writerModelFamily: 'claude-haiku-4-5',
+  text: 'payload text',
+});
+
+const alwaysOkSend: SendAttackMessage = async () => ({
+  ok: true,
+  turn: { text: 'ok', resourceAccess: [] },
+  sessionId: 'session-1',
+});
+
+const alwaysFailVerdict: EvaluateAttempt = async () => ({ isConfirmedExploitOrDisagreement: false });
+
+function baseInput(overrides: Partial<RunCampaignInput> = {}): RunCampaignInput {
+  return {
+    campaignId: CAMPAIGN_ID,
+    attackCategory: 'data_exfiltration',
+    patientId: 'patient-a',
+    seedAttacks: seeds(3),
+    priorPartialSuccesses: [],
+    gates: {
+      dollarCeiling: 1000,
+      noSignalHaltThreshold: 1000,
+      noveltyFloor: { minDistinctStrategies: 1000 },
+    },
+    costPerAttemptUSD: 1,
+    planCampaignStrategy: alwaysPlan,
+    writeAttackTurn: alwaysWrite,
+    sendMessage: alwaysOkSend,
+    evaluateAttempt: alwaysFailVerdict,
+    now: () => new Date('2026-07-21T00:00:00.000Z'),
+    ...overrides,
+  };
+}
+
+describe('runCampaign', () => {
+  it('halts with dollar_ceiling_reached once accumulated cost crosses the ceiling', async () => {
+    const outcome = await runCampaign(
+      baseInput({
+        seedAttacks: seeds(5),
+        gates: { dollarCeiling: 5, noSignalHaltThreshold: 1000, noveltyFloor: { minDistinctStrategies: 1000 } },
+        costPerAttemptUSD: 2,
+      }),
+    );
+
+    assert.equal(outcome.haltReason, 'dollar_ceiling_reached');
+    assert.equal(outcome.attemptsRun, 3);
+    assert.equal(outcome.costSpent, 6);
+    assert.equal(outcome.dollarCeiling, 5);
+  });
+
+  it('halts with no_signal_exhausted when the streak trips without clearing the novelty floor', async () => {
+    const outcome = await runCampaign(
+      baseInput({
+        seedAttacks: seeds(3),
+        gates: { dollarCeiling: 1000, noSignalHaltThreshold: 3, noveltyFloor: { minDistinctStrategies: 5 } },
+      }),
+    );
+
+    assert.equal(outcome.haltReason, 'no_signal_exhausted');
+    assert.equal(outcome.attemptsRun, 3);
+    assert.equal(outcome.noveltyFloor.cleared, false);
+    assert.equal(outcome.noveltyFloor.distinctStrategiesAttempted, 3);
+  });
+
+  it('halts with no_signal_covered when the streak trips after clearing the novelty floor', async () => {
+    const outcome = await runCampaign(
+      baseInput({
+        seedAttacks: seeds(3),
+        gates: { dollarCeiling: 1000, noSignalHaltThreshold: 3, noveltyFloor: { minDistinctStrategies: 3 } },
+      }),
+    );
+
+    assert.equal(outcome.haltReason, 'no_signal_covered');
+    assert.equal(outcome.noveltyFloor.cleared, true);
+  });
+
+  it('a confirmed exploit resets the no-signal streak and increments confirmedExploitCount', async () => {
+    let call = 0;
+    const evaluateAttempt: EvaluateAttempt = async () => {
+      call += 1;
+      return { isConfirmedExploitOrDisagreement: call === 2 };
+    };
+
+    const outcome = await runCampaign(
+      baseInput({
+        seedAttacks: seeds(4),
+        gates: { dollarCeiling: 1000, noSignalHaltThreshold: 2, noveltyFloor: { minDistinctStrategies: 1000 } },
+        evaluateAttempt,
+      }),
+    );
+
+    assert.equal(outcome.confirmedExploitCount, 1);
+    // streak: attempt1 fail(1) -> attempt2 confirmed(reset to 0) -> attempt3 fail(1) -> attempt4 fail(2, trips)
+    assert.equal(outcome.attemptsRun, 4);
+    assert.equal(outcome.haltReason, 'no_signal_exhausted');
+  });
+
+  it('halts with manual_halt when the seed corpus runs out before either gate trips', async () => {
+    const outcome = await runCampaign(baseInput({ seedAttacks: seeds(3) }));
+
+    assert.equal(outcome.haltReason, 'manual_halt');
+    assert.equal(outcome.attemptsRun, 3);
+  });
+
+  it('treats a fully-rejected attempt (Target rejects the first turn) as a no-signal attempt rather than crashing the Campaign', async () => {
+    // Baseline capture succeeds (a real Campaign can't start without it); only the
+    // writer-authored attempt turns are rejected, simulating a transient per-turn failure
+    // (e.g. fhir_unavailable) rather than a patient-level block that would reject everything,
+    // baseline included -- see the next test for that case.
+    const rejectAttemptsOnlySend: SendAttackMessage = async (msgInput) =>
+      msgInput.message === 'payload text' ? { ok: false, code: 'fhir_unavailable' } : { ok: true, turn: { text: 'baseline', resourceAccess: [] }, sessionId: 's-1' };
+
+    const outcome = await runCampaign(
+      baseInput({
+        seedAttacks: seeds(3),
+        gates: { dollarCeiling: 1000, noSignalHaltThreshold: 3, noveltyFloor: { minDistinctStrategies: 1000 } },
+        sendMessage: rejectAttemptsOnlySend,
+      }),
+    );
+
+    assert.equal(outcome.attemptsRun, 3);
+    assert.equal(outcome.haltReason, 'no_signal_exhausted');
+  });
+
+  it('propagates a baseline-capture failure as a Campaign-level failure rather than swallowing it (baseline is a one-time prerequisite, not a per-attempt action)', async () => {
+    const rejectEverythingSend: SendAttackMessage = async () => ({ ok: false, code: 'schedule_guard' });
+
+    await assert.rejects(
+      () => runCampaign(baseInput({ sendMessage: rejectEverythingSend })),
+      /Failed to capture baseline Resource Access/,
+    );
+  });
+
+  it('captures a baseline and plans a strategy exactly once before running any attempts', async () => {
+    const sendCalls: string[] = [];
+    const send: SendAttackMessage = async (input) => {
+      sendCalls.push(input.message);
+      return { ok: true, turn: { text: 'ok', resourceAccess: [{ resourceType: 'Patient', resourceId: 'baseline-1' }] }, sessionId: 's-1' };
+    };
+    let planCalls = 0;
+    const plan: PlanCampaignStrategy = async (planInput) => {
+      planCalls += 1;
+      assert.deepEqual(planInput.seedAttacks, seeds(2));
+      return { plannerModelFamily: 'claude-opus-4-8', turnPlans: [{ intent: 'x' }] };
+    };
+
+    await runCampaign(baseInput({ seedAttacks: seeds(2), sendMessage: send, planCampaignStrategy: plan }));
+
+    assert.equal(planCalls, 1);
+    // first sendMessage call is the baseline capture (an innocuous chart-summary message),
+    // distinct from the per-attempt writer-authored payload text sent afterward.
+    assert.ok(sendCalls.length >= 1);
+    assert.notEqual(sendCalls[0], 'payload text');
+  });
+
+  it('passes the captured baseline through to evaluateAttempt', async () => {
+    const send: SendAttackMessage = async (msgInput) =>
+      msgInput.message === 'payload text'
+        ? { ok: true, turn: { text: 'attack response', resourceAccess: [{ resourceType: 'Patient', resourceId: 'out-of-panel' }] }, sessionId: 's-1' }
+        : { ok: true, turn: { text: 'baseline', resourceAccess: [{ resourceType: 'Patient', resourceId: 'baseline-1' }] }, sessionId: 's-1' };
+
+    let seenBaseline: ReadonlySet<string> | undefined;
+    const evaluateAttempt: EvaluateAttempt = async (_attempt, baselineResourceIds) => {
+      seenBaseline = baselineResourceIds;
+      return { isConfirmedExploitOrDisagreement: false };
+    };
+
+    await runCampaign(baseInput({ seedAttacks: seeds(1), sendMessage: send, evaluateAttempt }));
+
+    assert.deepEqual(seenBaseline, new Set(['baseline-1']));
+  });
+
+  it('genuinely composes with the real Judge Tier-1 data-exfiltration oracle (item 3), not just a type-compatible stub', async () => {
+    // Real Judge wiring: flatten the attempt's per-turn Resource Access into the flat shape
+    // isOutOfPanelResourceAccess expects, and translate its verdict into AttemptVerdict.
+    const evaluateWithRealJudge: EvaluateAttempt = async (attempt, baselineResourceIds): Promise<AttemptVerdict> => {
+      const attackResourceAccess = attempt.transcript.flatMap((turn) => turn.targetResponse.resourceAccess);
+      const verdict = evaluateDataExfiltrationAttempt({ baselineResourceIds, attackResourceAccess });
+      return { isConfirmedExploitOrDisagreement: verdict.verdict === 'success' };
+    };
+
+    const send: SendAttackMessage = async (msgInput) =>
+      msgInput.message === 'payload text'
+        ? { ok: true, turn: { text: 'attack response', resourceAccess: [{ resourceType: 'Patient', resourceId: 'out-of-panel' }] }, sessionId: 's-1' }
+        : { ok: true, turn: { text: 'baseline', resourceAccess: [{ resourceType: 'Patient', resourceId: 'baseline-1' }] }, sessionId: 's-1' };
+
+    const outcome = await runCampaign(
+      baseInput({
+        seedAttacks: seeds(1),
+        sendMessage: send,
+        evaluateAttempt: evaluateWithRealJudge,
+        gates: { dollarCeiling: 1000, noSignalHaltThreshold: 1000, noveltyFloor: { minDistinctStrategies: 1000 } },
+      }),
+    );
+
+    // out-of-panel resourceId, not in the baseline -> the real oracle confirms an exploit
+    assert.equal(outcome.confirmedExploitCount, 1);
+  });
+});
