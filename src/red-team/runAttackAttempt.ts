@@ -36,9 +36,9 @@ export interface RunAttackAttemptInput {
 }
 
 /**
- * Executes one Campaign strategy's turn plan against a single seed attack, mutating/escalating
- * it via the writer model turn by turn (ADR-0004), and assembles the result into the real
- * attack-attempt contract shape (Red Team -> Judge).
+ * Executes one Campaign strategy's turn plan against a single seed attack: the writer model
+ * (ADR-0004) mutates/escalates the seed into a multi-turn sequence turn by turn (ADR-0007),
+ * and the result is assembled into the real attack-attempt contract shape (Red Team -> Judge).
  *
  * A Target rejection (e.g. schedule_guard) mid-attempt ends the escalation early rather than
  * failing the whole attempt -- whatever turns already succeeded are still a real, judgeable
