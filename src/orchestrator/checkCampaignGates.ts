@@ -28,14 +28,17 @@ export type CampaignGateResult =
       noveltyFloor: NoveltyFloorState & { cleared: boolean };
     };
 
-function isNoveltyFloorCleared(noveltyFloor: NoveltyFloorState, minEmbeddingDistance?: number): boolean {
+function resolveNoveltyFloor(
+  noveltyFloor: NoveltyFloorState,
+  minEmbeddingDistance?: number,
+): NoveltyFloorState & { cleared: boolean } {
   const strategiesCleared = noveltyFloor.distinctStrategiesAttempted >= noveltyFloor.minDistinctStrategiesRequired;
   const embeddingDistanceCleared =
     minEmbeddingDistance !== undefined &&
     noveltyFloor.embeddingDistanceAchieved != null &&
     noveltyFloor.embeddingDistanceAchieved >= minEmbeddingDistance;
 
-  return strategiesCleared || embeddingDistanceCleared;
+  return { ...noveltyFloor, cleared: strategiesCleared || embeddingDistanceCleared };
 }
 
 export function checkCampaignGates(
@@ -46,19 +49,16 @@ export function checkCampaignGates(
     return {
       shouldHalt: true,
       haltReason: 'dollar_ceiling_reached',
-      noveltyFloor: {
-        ...state.noveltyFloor,
-        cleared: isNoveltyFloorCleared(state.noveltyFloor, config.minEmbeddingDistance),
-      },
+      noveltyFloor: resolveNoveltyFloor(state.noveltyFloor, config.minEmbeddingDistance),
     };
   }
 
   if (state.consecutiveAttemptsWithoutConfirmedExploitOrDisagreement >= config.noSignalHaltThreshold) {
-    const cleared = isNoveltyFloorCleared(state.noveltyFloor, config.minEmbeddingDistance);
+    const noveltyFloor = resolveNoveltyFloor(state.noveltyFloor, config.minEmbeddingDistance);
     return {
       shouldHalt: true,
-      haltReason: cleared ? 'no_signal_covered' : 'no_signal_exhausted',
-      noveltyFloor: { ...state.noveltyFloor, cleared },
+      haltReason: noveltyFloor.cleared ? 'no_signal_covered' : 'no_signal_exhausted',
+      noveltyFloor,
     };
   }
 
