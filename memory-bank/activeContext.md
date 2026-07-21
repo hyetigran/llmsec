@@ -2,7 +2,7 @@
 
 ## Current focus
 
-Architecture phase is defensible; first implementation slice (project scaffold + contract validation) is done. **No Agent or Target Adapter code exists yet** — that's next.
+Architecture phase is defensible; scaffold, contract validation, and the OpenEMR Target Adapter are done. **No Agent code exists yet** (Red Team, Judge, Orchestrator, Documentation) — that's next.
 
 ## Recent changes
 
@@ -10,6 +10,7 @@ Architecture phase is defensible; first implementation slice (project scaffold +
 - Planning docs updated (`ARCHITECTURE.md`, contracts including `campaign-outcome`, `regression-*`, confirmed-exploit oracle fields).
 - Memory Bank created under `memory-bank/` for Cursor session continuity.
 - Scaffolded the TypeScript/Node workspace and implemented `validateContract()` (Ajv 2020-12) with one test file per contract (21 tests, all passing). Fixed a real strict-mode bug in `campaign-outcome.v1.schema.json` that this surfaced.
+- Implemented the OpenEMR Target Adapter (`src/target-adapter/`) against the real `POST /copilot/v2/chat` contract — mapper, `sendMessage()` orchestrator with typed ok/not-ok results for `schedule_guard`/`fhir_unavailable`, and the real HTTP collaborator with an injectable `fetchImpl`. 32 tests total, all passing. Adopted a `task/N-slug` branch-per-task convention off `staging` going forward.
 
 ## Active decisions (locked)
 
@@ -28,7 +29,7 @@ Architecture phase is defensible; first implementation slice (project scaffold +
 ## Next steps (likely)
 
 1. ~~Scaffold TypeScript workspace + contract validation helpers.~~ Done.
-2. Implement OpenEMR Target Adapter against chat v2 contract.
+2. ~~Implement OpenEMR Target Adapter against chat v2 contract.~~ Done — not yet wired to a live Co-Pilot instance.
 3. Judge Tier-1 deterministic path for data-exfiltration oracle (“Resource Access includes out-of-panel patient ID”).
 4. Red Team seed pipeline (Python seam) for priority categories.
 5. Orchestrator cost/novelty gates + Observability store minimal schema.
