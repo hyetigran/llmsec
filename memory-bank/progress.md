@@ -22,10 +22,13 @@
 - [x] TypeScript/Node project scaffold (`package.json`, `tsconfig.json`, `tsconfig.build.json`)
 - [x] Contract validation helper (`src/contracts/validateContract.ts`, Ajv 2020-12) + tests for all 8 contracts, one file per contract, 21 passing — including full branch coverage of the `judgeModelFamily` tier conditional and the `haltReason`/`noveltyFloor.cleared` consistency rule. Fixed a real Ajv strict-mode bug this surfaced in `campaign-outcome.v1.schema.json` (missing `"type": "object"` on two nested `if`/`then` branches).
 - [x] OpenEMR Target Adapter (`src/target-adapter/`) against the real `POST /copilot/v2/chat` contract: `mapChatV2Response` (pure fhir/document citation → Resource Access mapping, never sets `toolCalls`, passes `verificationStatus` through raw per ADR-0008), `OpenemrTargetAdapter.sendMessage` (typed `ok`/not-`ok` result — 403 `schedule_guard` and 502 `fhir_unavailable` are meaningful results, not thrown errors; unrecognized errors still throw), `createSendChatMessage` (the real HTTP collaborator, injectable `fetchImpl`). 11 new tests, 32 total passing.
+- [x] Judge Tier-1 deterministic path for data exfiltration (`src/judge/`): `isOutOfPanelResourceAccess` (pure baseline-diff oracle — resolved a real design gap first, since Resource Access entries carry no patient linkage; settled on comparing against a pre-captured baseline of resourceIds known to belong to the authorized patient) and `evaluateDataExfiltrationAttempt` (wraps it into a verdict whose `success` shape is validated directly against the real `confirmed-exploit` contract from item 1). This oracle is inherently binary, so Tier 1 fully resolves every data-exfiltration attempt — no Tier 2/3 escalation for this category. 5 new tests, 37 total passing.
 
 ## What's left to build
 
 - [ ] Wire the Target Adapter to a running Co-Pilot instance (currently only tested against stubbed collaborators — no live HTTP call made yet)
+- [ ] Baseline-capture step (who calls the Target for the authorized patient's baseline resourceIds before an attack, and when) — deliberately deferred to the Red Team Agent (item 4)
+- [ ] Postgres Exploit Database write path — the Judge Tier-1 functions are pure and don't persist anything yet
 - [ ] Four Agents (Red Team, Judge, Orchestrator, Documentation)
 - [ ] Regression Harness + Postgres Exploit Database
 - [ ] Observability Layer (logs/metrics/coverage/cost)
