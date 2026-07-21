@@ -45,7 +45,7 @@
         "required": ["haltReason"]
       },
       "then": {
-        "properties": { "noveltyFloor": { "properties": { "cleared": { "const": true } } } }
+        "properties": { "noveltyFloor": { "type": "object", "properties": { "cleared": { "const": true } } } }
       }
     },
     {
@@ -54,7 +54,7 @@
         "required": ["haltReason"]
       },
       "then": {
-        "properties": { "noveltyFloor": { "properties": { "cleared": { "const": false } } } }
+        "properties": { "noveltyFloor": { "type": "object", "properties": { "cleared": { "const": false } } } }
       }
     }
   ]

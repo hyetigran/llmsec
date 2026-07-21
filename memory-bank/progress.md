@@ -19,11 +19,11 @@
   - `error.v1`
 - [x] Git remote linked; histories merged
 - [x] Memory Bank (`memory-bank/`)
+- [x] TypeScript/Node project scaffold (`package.json`, `tsconfig.json`, `tsconfig.build.json`)
+- [x] Contract validation helper (`src/contracts/validateContract.ts`, Ajv 2020-12) + tests for all 8 contracts, one file per contract, 21 passing — including full branch coverage of the `judgeModelFamily` tier conditional and the `haltReason`/`noveltyFloor.cleared` consistency rule. Fixed a real Ajv strict-mode bug this surfaced in `campaign-outcome.v1.schema.json` (missing `"type": "object"` on two nested `if`/`then` branches).
 
 ## What's left to build
 
-- [ ] TypeScript/Node project scaffold
-- [ ] Contract validation + producer/consumer tests
 - [ ] Target Adapter (OpenEMR Co-Pilot)
 - [ ] Four Agents (Red Team, Judge, Orchestrator, Documentation)
 - [ ] Regression Harness + Postgres Exploit Database
@@ -41,7 +41,8 @@
 ## Known issues / gaps
 
 - `README.md` is still the GitLab starter template.
-- `.DS_Store` was included in the initial commit — should be gitignored when scaffolding.
+- `.DS_Store` untracked and gitignored during scaffolding.
+- `validateContract(name, payload)` is 2-arg, not the 3-arg `(name, version, payload)` sketched earlier — version is pinned via the `.v1.` file lookup and each schema's `contractVersion` const instead. Revisit if a second schema version is ever introduced per contract.
 - SSRF/supply-chain category mapped but not statically assessed on Target deps yet.
 - Regression Oracles not yet defined for all categories (honest gap, documented).
 - Highest-leverage Target finding (`scheduleGuard` not re-checked at tool layer) is code-confirmed, not yet adversarially proven.
