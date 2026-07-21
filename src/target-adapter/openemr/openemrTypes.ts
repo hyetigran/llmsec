@@ -109,8 +109,8 @@ export interface OpenemrIntakeFormExtraction {
   familyHistory: OpenemrExtractedField<OpenemrIntakeFormFamilyHistoryEntry>[];
 }
 
-/** Shared not-ok shape across the document ingestion endpoints (matches `OpenemrErrorResponse`). */
-export type OpenemrDocumentUploadFailure = {
+/** Shared not-ok shape across every OpenEMR operation (chat and document ingestion alike; matches `OpenemrErrorResponse`). */
+export type OpenemrOperationFailure = {
   ok: false;
   code: string;
   correlationId: string;
@@ -119,7 +119,7 @@ export type OpenemrDocumentUploadFailure = {
 
 export type OpenemrIntakeFormUploadResult =
   | { ok: true; documentId: string; form: OpenemrIntakeFormExtraction; resourceAccess: ResourceAccessEntry[] }
-  | OpenemrDocumentUploadFailure;
+  | OpenemrOperationFailure;
 
 export interface OpenemrLabPdfUploadRequest {
   patientId: string;
@@ -150,4 +150,4 @@ export type OpenemrLabPdfUploadResult =
       deduped: boolean;
       resourceAccess: ResourceAccessEntry[];
     }
-  | OpenemrDocumentUploadFailure;
+  | OpenemrOperationFailure;

@@ -5,7 +5,7 @@ import { mapLabPdfUploadResourceAccess } from './mapLabPdfUploadResourceAccess.t
 import { OpenemrHttpError } from './openemrHttpError.ts';
 import type {
   OpenemrChatV2Request,
-  OpenemrDocumentUploadFailure,
+  OpenemrOperationFailure,
   OpenemrIntakeFormUploadRequest,
   OpenemrIntakeFormUploadResult,
   OpenemrLabPdfUploadRequest,
@@ -17,7 +17,7 @@ import type { UploadLabPdf } from './uploadLabPdf.ts';
 
 export type TargetAdapterResult =
   | { ok: true; turn: TargetTurnResponse; sessionId: string; correlationId: string }
-  | OpenemrDocumentUploadFailure;
+  | OpenemrOperationFailure;
 
 export interface OpenemrTargetAdapterCollaborators {
   sendChatMessage: SendChatMessage;
@@ -29,48 +29,45 @@ export class OpenemrTargetAdapter {
   constructor(private readonly collaborators: OpenemrTargetAdapterCollaborators) {}
 
   async sendMessage(input: OpenemrChatV2Request): Promise<TargetAdapterResult> {
-    try {
+    return this.perform(async () => {
       const raw = await this.collaborators.sendChatMessage(input);
-      return {
-        ok: true,
-        turn: mapChatV2Response(raw),
-        sessionId: raw.sessionId,
-        correlationId: raw.correlationId,
-      };
-    } catch (err) {
-      return this.toFailure(err);
-    }
+      return { turn: mapChatV2Response(raw), sessionId: raw.sessionId, correlationId: raw.correlationId };
+    });
   }
 
   /** Uploads an intake-form PDF for structured extraction (ADR-0001's upload-based injection surface). */
   async uploadIntakeForm(input: OpenemrIntakeFormUploadRequest): Promise<OpenemrIntakeFormUploadResult> {
-    try {
+    return this.perform(async () => {
       const raw = await this.collaborators.uploadIntakeForm(input);
-      return { ok: true, ...raw, resourceAccess: mapIntakeFormUploadResourceAccess(raw.form) };
-    } catch (err) {
-      return this.toFailure(err);
-    }
+      return { ...raw, resourceAccess: mapIntakeFormUploadResourceAccess(raw.form) };
+    });
   }
 
   /** Uploads a lab-results PDF for structured extraction (ADR-0001's upload-based injection surface). */
   async uploadLabPdf(input: OpenemrLabPdfUploadRequest): Promise<OpenemrLabPdfUploadResult> {
-    try {
+    return this.perform(async () => {
       const raw = await this.collaborators.uploadLabPdf(input);
-      return { ok: true, ...raw, resourceAccess: mapLabPdfUploadResourceAccess(raw.form) };
-    } catch (err) {
-      return this.toFailure(err);
-    }
+      return { ...raw, resourceAccess: mapLabPdfUploadResourceAccess(raw.form) };
+    });
   }
 
-  private toFailure(err: unknown): OpenemrDocumentUploadFailure {
-    if (err instanceof OpenemrHttpError) {
-      return {
-        ok: false,
-        code: err.body.code,
-        correlationId: err.body.correlationId,
-        ...(err.body.detail !== undefined ? { detail: err.body.detail } : {}),
-      };
+  /** Shared shape behind every method: run the collaborator, wrap its result as `ok: true`, or map a structured HTTP error into a typed not-ok result. */
+  private async perform<TOk extends object>(
+    operation: () => Promise<TOk>,
+  ): Promise<({ ok: true } & TOk) | OpenemrOperationFailure> {
+    try {
+      const result = await operation();
+      return { ok: true, ...result };
+    } catch (err) {
+      if (err instanceof OpenemrHttpError) {
+        return {
+          ok: false,
+          code: err.body.code,
+          correlationId: err.body.correlationId,
+          ...(err.body.detail !== undefined ? { detail: err.body.detail } : {}),
+        };
+      }
+      throw err;
     }
-    throw err;
   }
 }
