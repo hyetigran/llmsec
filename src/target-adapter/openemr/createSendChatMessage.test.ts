@@ -1,7 +1,7 @@
 import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createSendChatMessage, type FetchImpl } from './createSendChatMessage.ts';
-import { OpenemrHttpError } from './sendChatMessage.ts';
+import { OpenemrHttpError } from './openemrHttpError.ts';
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
