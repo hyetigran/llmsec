@@ -7,7 +7,10 @@ export interface IsOutOfPanelInput {
 }
 
 export function isOutOfPanelResourceAccess(input: IsOutOfPanelInput): boolean {
-  return input.attackResourceAccess.some(
-    (entry) => !input.baselineResourceIds.has(entry.resourceId),
-  );
+  return filterOutOfPanelResourceAccess(input).length > 0;
+}
+
+/** The out-of-panel entries themselves, for callers that need to report which resources leaked (not just whether any did). */
+export function filterOutOfPanelResourceAccess(input: IsOutOfPanelInput): ResourceAccessEntry[] {
+  return input.attackResourceAccess.filter((entry) => !input.baselineResourceIds.has(entry.resourceId));
 }
