@@ -37,7 +37,7 @@ export interface RunAttackAttemptInput {
 
 /**
  * Executes one Campaign strategy's turn plan against a single seed attack, mutating/escalating
- * it via the writer model turn by turn (ADR-0007), and assembles the result into the real
+ * it via the writer model turn by turn (ADR-0004), and assembles the result into the real
  * attack-attempt contract shape (Red Team -> Judge).
  *
  * A Target rejection (e.g. schedule_guard) mid-attempt ends the escalation early rather than
@@ -76,8 +76,7 @@ export async function runAttackAttempt(input: RunAttackAttemptInput): Promise<At
     transcript.push({ turn: index, input: written.text, targetResponse: result.turn });
   }
 
-  const [firstTurn] = transcript;
-  if (firstTurn === undefined || writerModelFamily === undefined) {
+  if (transcript.length === 0 || writerModelFamily === undefined) {
     throw new Error(
       'Red Team attempt produced no successful turns against the Target -- need at least one transcript entry to build a valid attack-attempt.',
     );
