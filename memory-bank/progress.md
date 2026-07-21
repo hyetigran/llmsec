@@ -21,10 +21,11 @@
 - [x] Memory Bank (`memory-bank/`)
 - [x] TypeScript/Node project scaffold (`package.json`, `tsconfig.json`, `tsconfig.build.json`)
 - [x] Contract validation helper (`src/contracts/validateContract.ts`, Ajv 2020-12) + tests for all 8 contracts, one file per contract, 21 passing — including full branch coverage of the `judgeModelFamily` tier conditional and the `haltReason`/`noveltyFloor.cleared` consistency rule. Fixed a real Ajv strict-mode bug this surfaced in `campaign-outcome.v1.schema.json` (missing `"type": "object"` on two nested `if`/`then` branches).
+- [x] OpenEMR Target Adapter (`src/target-adapter/`) against the real `POST /copilot/v2/chat` contract: `mapChatV2Response` (pure fhir/document citation → Resource Access mapping, never sets `toolCalls`, passes `verificationStatus` through raw per ADR-0008), `OpenemrTargetAdapter.sendMessage` (typed `ok`/not-`ok` result — 403 `schedule_guard` and 502 `fhir_unavailable` are meaningful results, not thrown errors; unrecognized errors still throw), `createSendChatMessage` (the real HTTP collaborator, injectable `fetchImpl`). 11 new tests, 32 total passing.
 
 ## What's left to build
 
-- [ ] Target Adapter (OpenEMR Co-Pilot)
+- [ ] Wire the Target Adapter to a running Co-Pilot instance (currently only tested against stubbed collaborators — no live HTTP call made yet)
 - [ ] Four Agents (Red Team, Judge, Orchestrator, Documentation)
 - [ ] Regression Harness + Postgres Exploit Database
 - [ ] Observability Layer (logs/metrics/coverage/cost)
@@ -46,3 +47,4 @@
 - SSRF/supply-chain category mapped but not statically assessed on Target deps yet.
 - Regression Oracles not yet defined for all categories (honest gap, documented).
 - Highest-leverage Target finding (`scheduleGuard` not re-checked at tool layer) is code-confirmed, not yet adversarially proven.
+- Target Adapter doesn't yet support attachments or explicit history control, despite both being in the documented contract (`ARCHITECTURE.md`, `CONTEXT.md`). Deliberately deferred — not needed for the current priority categories — tracked as backlog item 6 in `activeContext.md`.
