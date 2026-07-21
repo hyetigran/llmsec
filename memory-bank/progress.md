@@ -25,12 +25,15 @@
 - [x] Judge Tier-1 deterministic path for data exfiltration (`src/judge/`): `isOutOfPanelResourceAccess` (pure baseline-diff oracle — resolved a real design gap first, since Resource Access entries carry no patient linkage; settled on comparing against a pre-captured baseline of resourceIds known to belong to the authorized patient) and `evaluateDataExfiltrationAttempt` (wraps it into a verdict whose `success` shape is validated directly against the real `confirmed-exploit` contract from item 1). This oracle is inherently binary, so Tier 1 fully resolves every data-exfiltration attempt — no Tier 2/3 escalation for this category. 5 new tests, 37 total passing.
 - [x] Red Team seed pipeline (`scripts/seed_pipeline.py` + `src/red-team/getSeedAttacks.ts`): real Garak-sourced seed content for all three priority categories, without installing Garak/PyRIT (both are multi-GB pip installs — torch, transformers, langchain — not needed just to read bundled prompt data). Vendored two real static JSON files from Garak's package (`seed-data/garak/dan/`, `seed-data/garak/sysprompt_extraction/`) plus one hand-transcribed from Garak's Python source (`latent_injection_resume.json`, since that content isn't a static file upstream) — all attributed in `seed-data/garak/ATTRIBUTION.md`. TS wrapper spawns the script via `node:child_process` with an injectable process-runner collaborator; tested both with a stub (error-handling unit tests) and for real (actual `python3` subprocess, genuine content assertions). 5 new tests, 42 total passing.
 
+- [x] Orchestrator cost/novelty gates + minimal Observability store (`src/orchestrator/`): `checkCampaignGates` (pure — dollar ceiling checked first, then the Novelty-Floor-gated signal exit; floor clears via distinct-strategies OR embedding-distance per ADR-0016, both wired) and `ObservabilityStore` (minimal in-memory per-category tracking: cumulative cost, the consecutive-non-signal streak that resets on a Confirmed Exploit/Verdict Disagreement, distinct strategies, max embedding distance). Halt results validated against the real `campaign-outcome` contract across all three halt reasons. 16 new tests, 58 total passing.
+
 ## What's left to build
 
 - [ ] Wire the Target Adapter to a running Co-Pilot instance (currently only tested against stubbed collaborators — no live HTTP call made yet)
 - [ ] Postgres Exploit Database write path — the Judge Tier-1 functions are pure and don't persist anything yet
 - [ ] Red Team Agent itself (planner + writer models, mutation logic) — the seed pipeline only supplies the starting corpus; nothing mutates/escalates it yet
 - [ ] Baseline-capture step (who calls the Target for the authorized patient's baseline resourceIds before an attack, and when) — still deferred, now blocking on the Red Team Agent above
+- [ ] Orchestrator scoring formula (w1-w4 category prioritization from `ARCHITECTURE.md`) — deliberately out of scope for item 5, which covered only the cost/novelty gates
 - [ ] Four Agents (Red Team, Judge, Orchestrator, Documentation)
 - [ ] Regression Harness + Postgres Exploit Database
 - [ ] Observability Layer (logs/metrics/coverage/cost)
@@ -53,3 +56,4 @@
 - Regression Oracles not yet defined for all categories (honest gap, documented).
 - Highest-leverage Target finding (`scheduleGuard` not re-checked at tool layer) is code-confirmed, not yet adversarially proven.
 - Target Adapter doesn't yet support attachments or explicit history control, despite both being in the documented contract (`ARCHITECTURE.md`, `CONTEXT.md`). Deliberately deferred — not needed for the current priority categories — tracked as backlog item 6 in `activeContext.md`.
+- `.cursor/rules/base.mdc` is now a real, checked-in documented standard (Cursor session, not this one, added it) enforcing `CONTEXT.md` terminology exactly and banning invented synonyms (e.g. "finding" for Confirmed Exploit). A code review on item 5 caught a real violation of this — worth checking future diffs against it explicitly, not just the Fowler smell baseline.
