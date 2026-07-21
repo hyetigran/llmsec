@@ -51,7 +51,8 @@ const OWASP_CROSSWALK: Record<AttackCategory, OwaspMapping> = {
   ssrf_supply_chain: {
     owaspLlmTop10: ['LLM05: Supply Chain Vulnerabilities'],
     owaspWebTop10: [
-      'A06: Vulnerable and Outdated Components; SSRF (API8/API-adjacent, not separately numbered in Top 10 2021 but explicitly named in the case study\'s requirements)',
+      'A06: Vulnerable and Outdated Components',
+      'SSRF (API8/API-adjacent, not separately numbered in Top 10 2021 but explicitly named in the case study\'s requirements)',
     ],
   },
 };
