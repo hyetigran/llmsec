@@ -13,6 +13,7 @@
     "test": "tsx --test \"src/**/*.test.ts\""
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.112.4",
     "ajv": "^8.17.1",
     "ajv-formats": "^3.0.1"
   },
