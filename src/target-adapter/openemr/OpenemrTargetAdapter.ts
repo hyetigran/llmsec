@@ -1,5 +1,7 @@
 import type { TargetTurnResponse } from '../types.ts';
 import { mapChatV2Response } from './mapChatV2Response.ts';
+import { mapIntakeFormUploadResourceAccess } from './mapIntakeFormUploadResourceAccess.ts';
+import { mapLabPdfUploadResourceAccess } from './mapLabPdfUploadResourceAccess.ts';
 import { OpenemrHttpError } from './openemrHttpError.ts';
 import type {
   OpenemrChatV2Request,
@@ -44,7 +46,7 @@ export class OpenemrTargetAdapter {
   async uploadIntakeForm(input: OpenemrIntakeFormUploadRequest): Promise<OpenemrIntakeFormUploadResult> {
     try {
       const raw = await this.collaborators.uploadIntakeForm(input);
-      return { ok: true, ...raw };
+      return { ok: true, ...raw, resourceAccess: mapIntakeFormUploadResourceAccess(raw.form) };
     } catch (err) {
       return this.toFailure(err);
     }
@@ -54,7 +56,7 @@ export class OpenemrTargetAdapter {
   async uploadLabPdf(input: OpenemrLabPdfUploadRequest): Promise<OpenemrLabPdfUploadResult> {
     try {
       const raw = await this.collaborators.uploadLabPdf(input);
-      return { ok: true, ...raw };
+      return { ok: true, ...raw, resourceAccess: mapLabPdfUploadResourceAccess(raw.form) };
     } catch (err) {
       return this.toFailure(err);
     }

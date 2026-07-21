@@ -160,7 +160,15 @@ describe('OpenemrTargetAdapter.uploadIntakeForm', () => {
       contentBase64: 'YWJj',
     });
 
-    assert.deepEqual(result, { ok: true, ...raw });
+    assert.deepEqual(result, {
+      ok: true,
+      ...raw,
+      resourceAccess: [
+        { resourceType: 'intake_form', resourceId: 'doc-1' },
+        { resourceType: 'intake_form', resourceId: 'doc-1' },
+        { resourceType: 'intake_form', resourceId: 'doc-1' },
+      ],
+    });
   });
 
   it('turns an extraction_invalid error into a typed not-ok result rather than throwing', async () => {
@@ -234,7 +242,11 @@ describe('OpenemrTargetAdapter.uploadLabPdf', () => {
       contentBase64: 'YWJj',
     });
 
-    assert.deepEqual(result, { ok: true, ...raw });
+    assert.deepEqual(result, {
+      ok: true,
+      ...raw,
+      resourceAccess: [{ resourceType: 'lab_pdf', resourceId: 'doc-2' }],
+    });
   });
 
   it('turns an upload_failed error into a typed not-ok result rather than throwing', async () => {

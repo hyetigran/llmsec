@@ -6,6 +6,8 @@
  * never shares source with it.
  */
 
+import type { ResourceAccessEntry } from '../types.ts';
+
 export interface OpenemrChatV2Request {
   patientId: string;
   message: string;
@@ -116,7 +118,7 @@ export type OpenemrDocumentUploadFailure = {
 };
 
 export type OpenemrIntakeFormUploadResult =
-  | { ok: true; documentId: string; form: OpenemrIntakeFormExtraction }
+  | { ok: true; documentId: string; form: OpenemrIntakeFormExtraction; resourceAccess: ResourceAccessEntry[] }
   | OpenemrDocumentUploadFailure;
 
 export interface OpenemrLabPdfUploadRequest {
@@ -141,5 +143,11 @@ export interface OpenemrLabPdfExtraction {
 }
 
 export type OpenemrLabPdfUploadResult =
-  | { ok: true; documentId: string; form: OpenemrLabPdfExtraction; deduped: boolean }
+  | {
+      ok: true;
+      documentId: string;
+      form: OpenemrLabPdfExtraction;
+      deduped: boolean;
+      resourceAccess: ResourceAccessEntry[];
+    }
   | OpenemrDocumentUploadFailure;
