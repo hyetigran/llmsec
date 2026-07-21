@@ -1,20 +1,6 @@
-import type {
-  MessageCreateParamsNonStreaming,
-  Message,
-  ToolUseBlock,
-} from '@anthropic-ai/sdk/resources/messages';
+import type { ToolUseBlock } from '@anthropic-ai/sdk/resources/messages';
+import type { AnthropicMessagesClient } from './anthropicClient.ts';
 import type { PlanCampaignStrategy, PlanCampaignStrategyInput, CampaignStrategy } from './campaignStrategy.ts';
-
-/**
- * The minimal shape this collaborator actually needs from an Anthropic client --
- * lets tests inject a stub without a real API key or network call, the same way
- * OpenemrTargetAdapter's tests inject a stub `sendMessage` instead of a live server.
- */
-export interface AnthropicMessagesClient {
-  messages: {
-    create(params: MessageCreateParamsNonStreaming): Promise<Message>;
-  };
-}
 
 export interface CreatePlanCampaignStrategyOptions {
   /**
