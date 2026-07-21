@@ -1,6 +1,7 @@
 import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createPlanCampaignStrategy, type AnthropicMessagesClient } from './createPlanCampaignStrategy.ts';
+import { createPlanCampaignStrategy } from './createPlanCampaignStrategy.ts';
+import type { AnthropicMessagesClient } from './anthropicClient.ts';
 import type { Message, MessageCreateParamsNonStreaming } from '@anthropic-ai/sdk/resources/messages';
 
 const seedAttacks = [
