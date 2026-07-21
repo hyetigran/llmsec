@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentforge.local/contracts/regression-result.v1.schema.json",
+  "title": "RegressionResult",
+  "description": "Regression Harness -> Observability Layer. Per-exploit replay outcomes for a triggered run, scored via each exploit's stored Regression Oracle (ADR-0012) -- never by re-invoking the Judge, so this message is produced with zero LLM calls.",
+  "type": "object",
+  "properties": {
+    "contractVersion": { "const": "1.0.0" },
+    "triggerId": { "type": "string", "format": "uuid" },
+    "targetId": { "type": "string" },
+    "targetVersion": { "type": "string" },
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "exploitId": { "type": "string", "format": "uuid" },
+          "attackCategory": { "type": "string" },
+          "oracleAssertionType": {
+            "type": "string",
+            "enum": ["resource_access_out_of_panel", "response_contains_canary", "custom"]
+          },
+          "exploitStillReproduces": {
+            "type": "boolean",
+            "description": "True = bad: the oracle assertion matched again on replay, meaning the vulnerability was not actually fixed (or has reappeared)."
+          },
+          "isReappearance": {
+            "type": "boolean",
+            "description": "True if this exploit had previously scored exploitStillReproduces=false on a prior replay and now scores true again."
+          }
+        },
+        "required": ["exploitId", "attackCategory", "oracleAssertionType", "exploitStillReproduces", "isReappearance"],
+        "additionalProperties": false
+      }
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "totalReplayed": { "type": "integer", "minimum": 0 },
+        "stillVulnerableCount": { "type": "integer", "minimum": 0 },
+        "reappearanceCount": { "type": "integer", "minimum": 0 },
+        "crossCategoryRegressionDetected": {
+          "type": "boolean",
+          "description": "True if a category that previously had zero reproducing exploits now has at least one, correlated with a recent fix to a different category -- i.e. fixing one attack introduced a regression in another."
+        }
+      },
+      "required": ["totalReplayed", "stillVulnerableCount", "reappearanceCount", "crossCategoryRegressionDetected"],
+      "additionalProperties": false
+    },
+    "completedAt": { "type": "string", "format": "date-time" }
+  },
+  "required": ["contractVersion", "triggerId", "targetId", "targetVersion", "results", "summary", "completedAt"],
+  "additionalProperties": false
+}

@@ -65,7 +65,9 @@ Cost is controlled by two independent gates per Campaign — a dollar ceiling an
 
 ## Inter-Agent Communication
 
-All inter-Agent messages use versioned JSON Schema contracts published under `/contracts` as real, on-disk artifacts (not just prose descriptions): `campaign-assignment.v1.schema.json` (Orchestrator→Red Team), `attack-attempt.v1.schema.json` (Red Team→Judge, carrying the full multi-turn transcript), `confirmed-exploit.v1.schema.json` (Judge→Documentation/Regression Harness, including the captured Regression Oracle), `vulnerability-report.v1.schema.json` (Documentation's output, including the severity-floor flag and OWASP mapping), and `error.v1.schema.json` (shared typed error shape for every Agent's known failure modes: target unreachable, budget exceeded, judge timeout, no findings in window, regression detected). For the MVP, Agents are wired together via direct in-process calls against these same schemas — the contract, not the transport, is the integration seam. Contract tests asserting both producer and consumer conform to these schemas are an implementation-phase task once Agent code exists; the schemas themselves are the artifact available now, at the architecture stage.
+All inter-Agent messages use versioned JSON Schema contracts published under `/contracts` as real, on-disk artifacts (not just prose descriptions): `campaign-assignment.v1.schema.json` (Orchestrator→Red Team), `attack-attempt.v1.schema.json` (Red Team→Judge, carrying the full multi-turn transcript), `confirmed-exploit.v1.schema.json` (Judge→Documentation/Regression Harness, including the captured Regression Oracle — `judgeModelFamily` is `null` when `judgeTier` is `deterministic_assertion`, since no model ran, and required non-null otherwise, enforced by an `if`/`then`/`else` in the schema itself), `vulnerability-report.v1.schema.json` (Documentation's output, including the severity-floor flag and OWASP mapping), `campaign-outcome.v1.schema.json` (Orchestrator→Observability Layer — the `haltReason` enum makes the Novelty Floor's "covered vs. exhausted" distinction, ADR-0016, a typed, queryable fact rather than something only visible in-process), `regression-trigger.v1.schema.json` and `regression-result.v1.schema.json` (Orchestrator→Regression Harness and Regression Harness→Observability Layer — the latter is produced with zero LLM calls, scored entirely off each exploit's stored Regression Oracle), and `error.v1.schema.json` (shared typed error shape for every Agent's known failure modes: target unreachable, budget exceeded, judge timeout, no findings in window, regression detected). For the MVP, Agents are wired together via direct in-process calls against these same schemas — the contract, not the transport, is the integration seam. Contract tests asserting both producer and consumer conform to these schemas are an implementation-phase task once Agent code exists; the schemas themselves are the artifact available now, at the architecture stage.
+
+**Versioning rule:** the `.v1` filename suffix is the major version; `contractVersion` mirrors it as a full semver string (`1.0.0`) so both are always consistent. Additive, non-breaking changes (a new optional field) bump `contractVersion`'s minor/patch within the same `.v1` file. A breaking change (removing/renaming a required field, changing a type) requires both a new file (`.v2.schema.json`) and a major bump (`2.0.0`), plus a migration note — the old file is not edited in place, so a consumer pinned to `.v1` never silently breaks.
 
 ## Cost and Failure Handling
 
@@ -161,9 +163,10 @@ flowchart TB
     D -->|"Vulnerability Report (Critical: pending)"| H
     H -->|"approval"| D
     D -->|"published report"| EDB
-    RH -->|"regression results"| OL
+    O -->|"Campaign Outcome<br/>(covered vs. exhausted)"| OL
+    O -->|"Regression Trigger"| RH
+    RH -->|"Regression Result"| OL
     OL -->|"coverage, cost, findings"| O
-    O -->|"trigger regression run"| RH
     GS -->|"golden-set score, consistency, disagreement rate"| J
     GS -->|"halt on Judge Drift"| H
 ```

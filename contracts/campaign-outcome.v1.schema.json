@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentforge.local/contracts/campaign-outcome.v1.schema.json",
+  "title": "CampaignOutcome",
+  "description": "Orchestrator -> Observability Layer. Records how a Campaign ended. haltReason distinguishes a genuine covered/secure determination from Red Team exhaustion (ADR-0016) so the Novelty Floor's whole purpose is actually visible downstream, not just enforced in-process and then discarded.",
+  "type": "object",
+  "properties": {
+    "contractVersion": { "const": "1.0.0" },
+    "campaignId": { "type": "string", "format": "uuid" },
+    "attackCategory": { "type": "string" },
+    "haltReason": {
+      "type": "string",
+      "enum": ["dollar_ceiling_reached", "no_signal_covered", "no_signal_exhausted", "manual_halt"],
+      "description": "Only 'no_signal_covered' means the category may be treated as defended. 'no_signal_exhausted' means the Novelty Floor was not cleared before the no-signal threshold was hit -- the Red Team ran out of ideas, not the Target out of vulnerabilities -- and this Campaign's category stays an open coverage gap."
+    },
+    "noveltyFloor": {
+      "type": "object",
+      "description": "The measured diversity stats this Campaign actually achieved, recorded regardless of haltReason for auditability.",
+      "properties": {
+        "distinctStrategiesAttempted": { "type": "integer", "minimum": 0 },
+        "minDistinctStrategiesRequired": { "type": "integer", "minimum": 1 },
+        "embeddingDistanceAchieved": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "cleared": { "type": "boolean" }
+      },
+      "required": ["distinctStrategiesAttempted", "minDistinctStrategiesRequired", "cleared"],
+      "additionalProperties": false
+    },
+    "attemptsRun": { "type": "integer", "minimum": 0 },
+    "confirmedExploitCount": { "type": "integer", "minimum": 0 },
+    "verdictDisagreementCount": { "type": "integer", "minimum": 0 },
+    "costSpent": { "type": "number", "minimum": 0 },
+    "dollarCeiling": { "type": "number", "exclusiveMinimum": 0 },
+    "endedAt": { "type": "string", "format": "date-time" }
+  },
+  "required": [
+    "contractVersion", "campaignId", "attackCategory", "haltReason",
+    "noveltyFloor", "attemptsRun", "confirmedExploitCount", "costSpent",
+    "dollarCeiling", "endedAt"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": { "haltReason": { "const": "no_signal_covered" } },
+        "required": ["haltReason"]
+      },
+      "then": {
+        "properties": { "noveltyFloor": { "properties": { "cleared": { "const": true } } } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "haltReason": { "const": "no_signal_exhausted" } },
+        "required": ["haltReason"]
+      },
+      "then": {
+        "properties": { "noveltyFloor": { "properties": { "cleared": { "const": false } } } }
+      }
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentforge.local/contracts/regression-trigger.v1.schema.json",
+  "title": "RegressionTrigger",
+  "description": "Orchestrator -> Regression Harness. Fires a regression run, per the dual-trigger design (ADR: deployment-detected + 24h floor).",
+  "type": "object",
+  "properties": {
+    "contractVersion": { "const": "1.0.0" },
+    "triggerId": { "type": "string", "format": "uuid" },
+    "targetId": { "type": "string" },
+    "reason": {
+      "type": "string",
+      "enum": ["deployment_detected", "floor_24h"]
+    },
+    "detectedTargetVersion": {
+      "type": ["string", "null"],
+      "description": "Set when reason is deployment_detected. Null for a floor_24h trigger with no observed version change."
+    },
+    "triggeredAt": { "type": "string", "format": "date-time" }
+  },
+  "required": ["contractVersion", "triggerId", "targetId", "reason", "detectedTargetVersion", "triggeredAt"],
+  "additionalProperties": false,
+  "if": {
+    "properties": { "reason": { "const": "deployment_detected" } },
+    "required": ["reason"]
+  },
+  "then": {
+    "properties": { "detectedTargetVersion": { "type": "string", "minLength": 1 } }
+  }
+}
