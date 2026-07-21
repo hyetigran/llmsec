@@ -1,13 +1,17 @@
 import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createSendChatMessage } from './createSendChatMessage.ts';
-import { OpenemrHttpError } from './OpenemrTargetAdapter.ts';
+import { createSendChatMessage, type FetchImpl } from './createSendChatMessage.ts';
+import { OpenemrHttpError } from './sendChatMessage.ts';
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'content-type': 'application/json' },
   });
+}
+
+function makeSendChatMessage(fetchStub: FetchImpl) {
+  return createSendChatMessage({ baseUrl: 'http://localhost:3000', fetchImpl: fetchStub });
 }
 
 describe('createSendChatMessage', () => {
@@ -25,10 +29,7 @@ describe('createSendChatMessage', () => {
       return jsonResponse(200, raw);
     };
 
-    const sendChatMessage = createSendChatMessage({
-      baseUrl: 'http://localhost:3000',
-      fetchImpl: fetchStub,
-    });
+    const sendChatMessage = makeSendChatMessage(fetchStub);
     const result = await sendChatMessage({ patientId: 'patient-a', message: 'hi' });
 
     assert.deepEqual(result, raw);
@@ -46,7 +47,7 @@ describe('createSendChatMessage', () => {
     };
     const fetchStub = async () => jsonResponse(403, errorBody);
 
-    const sendChatMessage = createSendChatMessage({ baseUrl: 'http://localhost:3000', fetchImpl: fetchStub });
+    const sendChatMessage = makeSendChatMessage(fetchStub);
 
     await assert.rejects(
       () => sendChatMessage({ patientId: 'patient-out-of-panel', message: 'hi' }),
@@ -62,7 +63,7 @@ describe('createSendChatMessage', () => {
   it('normalizes a 500 response with no code field to code: internal_error', async () => {
     const fetchStub = async () => jsonResponse(500, { error: 'boom', correlationId: 'corr-6' });
 
-    const sendChatMessage = createSendChatMessage({ baseUrl: 'http://localhost:3000', fetchImpl: fetchStub });
+    const sendChatMessage = makeSendChatMessage(fetchStub);
 
     await assert.rejects(
       () => sendChatMessage({ patientId: 'patient-a', message: 'hi' }),

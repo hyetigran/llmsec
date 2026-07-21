@@ -1,5 +1,5 @@
-import { OpenemrHttpError, type SendChatMessage } from './OpenemrTargetAdapter.ts';
 import type { OpenemrChatErrorResponse } from './openemrTypes.ts';
+import { OpenemrHttpError, type SendChatMessage } from './sendChatMessage.ts';
 
 export type FetchImpl = (url: string | URL, init?: RequestInit) => Promise<Response>;
 

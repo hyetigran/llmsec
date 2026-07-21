@@ -1,7 +1,17 @@
 import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { OpenemrHttpError, OpenemrTargetAdapter } from './OpenemrTargetAdapter.ts';
+import { OpenemrTargetAdapter } from './OpenemrTargetAdapter.ts';
+import { OpenemrHttpError } from './sendChatMessage.ts';
 import type { OpenemrChatErrorResponse, OpenemrChatV2Response } from './openemrTypes.ts';
+
+function baseErrorBody(overrides: Partial<OpenemrChatErrorResponse> = {}): OpenemrChatErrorResponse {
+  return {
+    error: 'error',
+    code: 'schedule_guard',
+    correlationId: 'corr-1',
+    ...overrides,
+  };
+}
 
 describe('OpenemrTargetAdapter.sendMessage', () => {
   it('maps a successful response into an ok result with the mapped turn', async () => {
@@ -29,11 +39,11 @@ describe('OpenemrTargetAdapter.sendMessage', () => {
   });
 
   it('turns a 403 schedule_guard error into a typed not-ok result rather than throwing', async () => {
-    const errorBody: OpenemrChatErrorResponse = {
+    const errorBody = baseErrorBody({
       error: "Patient is not on today's schedule or authorized panel",
       code: 'schedule_guard',
       correlationId: 'corr-5',
-    };
+    });
     const adapter = new OpenemrTargetAdapter(async () => {
       throw new OpenemrHttpError(403, errorBody);
     });
@@ -44,12 +54,12 @@ describe('OpenemrTargetAdapter.sendMessage', () => {
   });
 
   it('turns a 502 FHIR-unavailable error into a typed not-ok result rather than throwing', async () => {
-    const errorBody: OpenemrChatErrorResponse = {
+    const errorBody = baseErrorBody({
       error: 'Clinical data source (FHIR) unavailable',
       code: 'fhir_unavailable',
       correlationId: 'corr-7',
       detail: 'connect ECONNREFUSED',
-    };
+    });
     const adapter = new OpenemrTargetAdapter(async () => {
       throw new OpenemrHttpError(502, errorBody);
     });

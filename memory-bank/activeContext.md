@@ -29,7 +29,8 @@ Architecture phase is defensible; scaffold, contract validation, and the OpenEMR
 ## Next steps (likely)
 
 1. ~~Scaffold TypeScript workspace + contract validation helpers.~~ Done.
-2. ~~Implement OpenEMR Target Adapter against chat v2 contract.~~ Done — not yet wired to a live Co-Pilot instance.
+2. ~~Implement OpenEMR Target Adapter against chat v2 contract.~~ Done — not yet wired to a live Co-Pilot instance. **Known gap (deliberately deferred, not blocking):** `ARCHITECTURE.md`/`CONTEXT.md` describe the Target Adapter contract as including attachment support and explicit history control; `OpenemrChatV2Request` only covers `patientId`/`message`/`sessionId`. Not needed for the Stage 3 priority categories (data exfiltration, identity/role exploitation, prompt injection are conversational, not document-upload-based), but real scope for a follow-up task before the prompt-injection Campaign touches intake-form/lab-pdf upload paths.
 3. Judge Tier-1 deterministic path for data-exfiltration oracle (“Resource Access includes out-of-panel patient ID”).
 4. Red Team seed pipeline (Python seam) for priority categories.
 5. Orchestrator cost/novelty gates + Observability store minimal schema.
+6. Extend Target Adapter for attachment upload + explicit history control (the deferred gap from item 2).

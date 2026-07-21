@@ -47,3 +47,4 @@
 - SSRF/supply-chain category mapped but not statically assessed on Target deps yet.
 - Regression Oracles not yet defined for all categories (honest gap, documented).
 - Highest-leverage Target finding (`scheduleGuard` not re-checked at tool layer) is code-confirmed, not yet adversarially proven.
+- Target Adapter doesn't yet support attachments or explicit history control, despite both being in the documented contract (`ARCHITECTURE.md`, `CONTEXT.md`). Deliberately deferred — not needed for the current priority categories — tracked as backlog item 6 in `activeContext.md`.

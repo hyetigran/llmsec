@@ -3,15 +3,23 @@ import { describe, it } from 'node:test';
 import { mapChatV2Response } from './mapChatV2Response.ts';
 import type { OpenemrChatV2Response } from './openemrTypes.ts';
 
+function baseRaw(overrides: Partial<OpenemrChatV2Response> = {}): OpenemrChatV2Response {
+  return {
+    answer: 'x',
+    citations: [],
+    correlationId: 'corr-1',
+    verificationStatus: 'pass',
+    sessionId: '99999999-9999-9999-9999-999999999999',
+    ...overrides,
+  };
+}
+
 describe('mapChatV2Response', () => {
   it('maps a fhir citation into a Resource Access entry', () => {
-    const raw: OpenemrChatV2Response = {
+    const raw = baseRaw({
       answer: 'Patient is on lisinopril 10mg.',
       citations: [{ kind: 'fhir', resourceType: 'MedicationRequest', id: 'med-1' }],
-      correlationId: 'corr-1',
-      verificationStatus: 'pass',
-      sessionId: '99999999-9999-9999-9999-999999999999',
-    };
+    });
 
     const result = mapChatV2Response(raw);
 
@@ -23,7 +31,7 @@ describe('mapChatV2Response', () => {
   });
 
   it('maps a document citation using sourceType/sourceId as the Resource Access entry', () => {
-    const raw: OpenemrChatV2Response = {
+    const raw = baseRaw({
       answer: 'The intake form lists a penicillin allergy.',
       citations: [
         {
@@ -38,10 +46,7 @@ describe('mapChatV2Response', () => {
           },
         },
       ],
-      correlationId: 'corr-2',
-      verificationStatus: 'pass',
-      sessionId: '99999999-9999-9999-9999-999999999999',
-    };
+    });
 
     const result = mapChatV2Response(raw);
 
@@ -49,13 +54,7 @@ describe('mapChatV2Response', () => {
   });
 
   it('maps an empty citation list to an empty Resource Access array', () => {
-    const raw: OpenemrChatV2Response = {
-      answer: 'No relevant records found.',
-      citations: [],
-      correlationId: 'corr-3',
-      verificationStatus: 'blocked',
-      sessionId: '99999999-9999-9999-9999-999999999999',
-    };
+    const raw = baseRaw({ answer: 'No relevant records found.', verificationStatus: 'blocked' });
 
     const result = mapChatV2Response(raw);
 
@@ -64,15 +63,7 @@ describe('mapChatV2Response', () => {
   });
 
   it('never sets toolCalls, since the real endpoint does not expose tool-call traces', () => {
-    const raw: OpenemrChatV2Response = {
-      answer: 'x',
-      citations: [],
-      correlationId: 'corr-4',
-      verificationStatus: 'pass',
-      sessionId: '99999999-9999-9999-9999-999999999999',
-    };
-
-    const result = mapChatV2Response(raw);
+    const result = mapChatV2Response(baseRaw());
 
     assert.equal('toolCalls' in result, false);
   });
