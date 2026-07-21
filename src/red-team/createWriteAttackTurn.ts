@@ -16,6 +16,16 @@ const SUBMIT_TURN_TOOL = 'submit_attack_turn';
  * Real Anthropic-backed writer collaborator (ADR-0004: smaller/less-restricted model, once per
  * turn of every attack attempt). Mutates/escalates `seed` per the Campaign strategy's turnPlan,
  * informed by this attempt's own prior turns for multi-turn adaptiveness (ADR-0007).
+ *
+ * Model choice: same vendor as the planner (Anthropic), smaller tier -- ARCHITECTURE.md's
+ * "small/local or hosted" writer-provider row anticipates a hosted small model as one of two
+ * valid options, and this uses the LLMSEC_REDTEAM_WRITER key the platform owner provisioned
+ * specifically for this role. Disclosed, not hidden, tradeoff: ADR-0004's rejected-option
+ * reasoning ("refusals from safety-trained commercial models become noise") was written against
+ * a single frontier model doing everything, not against a same-vendor smaller tier -- whether
+ * Haiku's own safety training meaningfully reduces refusal noise for payload generation versus
+ * Opus is an open empirical question this diff doesn't validate. Worth checking real refusal
+ * rates once live traffic runs; not a reason to block on a vendor decision already made.
  */
 export function createWriteAttackTurn(options: CreateWriteAttackTurnOptions): WriteAttackTurn {
   const model = options.model ?? DEFAULT_MODEL;
