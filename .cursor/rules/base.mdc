@@ -1,0 +1,26 @@
+---
+description: Always load Memory Bank and use AgentForge domain language
+alwaysApply: true
+---
+
+# AgentForge base rules
+
+## Memory Bank
+
+At the start of every non-trivial task, read all files in `memory-bank/` (especially `activeContext.md` and `progress.md`). Update them after significant changes or when the user says **update memory bank**.
+
+Hierarchy: `projectbrief` → `productContext` / `systemPatterns` / `techContext` → `activeContext` → `progress`.
+
+## Domain language
+
+Use terms from `CONTEXT.md` exactly: Target, Target Adapter, Agent (four only), Campaign, Confirmed Exploit, Vulnerability Report, Resource Access, Verdict Disagreement, Regression Harness, Regression Oracle, Severity Floor, Novelty Floor, Judge Drift, Observability Layer.
+
+Do not invent synonyms (e.g. "connector" for Target Adapter, "batch" for Campaign, "finding" when Confirmed Exploit is meant).
+
+## Architecture invariants
+
+- Exactly four Agents; Regression Harness and Observability are deterministic infrastructure.
+- Only Judge writes Confirmed Exploits; only Documentation writes Vulnerability Reports; only Orchestrator starts/halts Campaigns.
+- Target-specific logic stays in the Target Adapter.
+- Inter-agent shapes live in `/contracts/*.schema.json`; bump versions per `ARCHITECTURE.md` versioning rule.
+- Prefer ADRs in `docs/adr/` over re-litigating settled decisions.
