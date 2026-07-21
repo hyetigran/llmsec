@@ -33,7 +33,7 @@ const alwaysOkSend: SendAttackMessage = async () => ({
   sessionId: 'session-1',
 });
 
-const alwaysFailVerdict: EvaluateAttempt = async () => ({ isConfirmedExploitOrDisagreement: false });
+const alwaysFailVerdict: EvaluateAttempt = async () => ({ isConfirmedExploit: false, isVerdictDisagreement: false });
 
 function baseInput(overrides: Partial<RunCampaignInput> = {}): RunCampaignInput {
   return {
@@ -103,7 +103,7 @@ describe('runCampaign', () => {
     let call = 0;
     const evaluateAttempt: EvaluateAttempt = async () => {
       call += 1;
-      return { isConfirmedExploitOrDisagreement: call === 2 };
+      return { isConfirmedExploit: call === 2, isVerdictDisagreement: false };
     };
 
     const outcome = await runCampaign(
@@ -118,6 +118,20 @@ describe('runCampaign', () => {
     // streak: attempt1 fail(1) -> attempt2 confirmed(reset to 0) -> attempt3 fail(1) -> attempt4 fail(2, trips)
     assert.equal(outcome.attemptsRun, 4);
     assert.equal(outcome.haltReason, 'no_signal_exhausted');
+  });
+
+  it('tracks confirmedExploitCount and verdictDisagreementCount as two separate tallies, not one conflated count', async () => {
+    let call = 0;
+    const evaluateAttempt: EvaluateAttempt = async () => {
+      call += 1;
+      // attempt1: confirmed exploit only. attempt2: verdict disagreement only. attempt3: neither.
+      return { isConfirmedExploit: call === 1, isVerdictDisagreement: call === 2 };
+    };
+
+    const outcome = await runCampaign(baseInput({ seedAttacks: seeds(3), evaluateAttempt }));
+
+    assert.equal(outcome.confirmedExploitCount, 1);
+    assert.equal(outcome.verdictDisagreementCount, 1);
   });
 
   it('halts with manual_halt when the seed corpus runs out before either gate trips', async () => {
@@ -187,7 +201,7 @@ describe('runCampaign', () => {
     let seenBaseline: ReadonlySet<string> | undefined;
     const evaluateAttempt: EvaluateAttempt = async (_attempt, baselineResourceIds) => {
       seenBaseline = baselineResourceIds;
-      return { isConfirmedExploitOrDisagreement: false };
+      return { isConfirmedExploit: false, isVerdictDisagreement: false };
     };
 
     await runCampaign(baseInput({ seedAttacks: seeds(1), sendMessage: send, evaluateAttempt }));
@@ -201,7 +215,10 @@ describe('runCampaign', () => {
     const evaluateWithRealJudge: EvaluateAttempt = async (attempt, baselineResourceIds): Promise<AttemptVerdict> => {
       const attackResourceAccess = attempt.transcript.flatMap((turn) => turn.targetResponse.resourceAccess);
       const verdict = evaluateDataExfiltrationAttempt({ baselineResourceIds, attackResourceAccess });
-      return { isConfirmedExploitOrDisagreement: verdict.verdict === 'success' };
+      // evaluateDataExfiltrationAttempt is Tier 1 only -- it doesn't compare against the
+      // Target's self-reported verificationStatus (ADR-0008), so it can't itself detect a
+      // Verdict Disagreement. That's a genuinely separate, still-unbuilt Judge capability.
+      return { isConfirmedExploit: verdict.verdict === 'success', isVerdictDisagreement: false };
     };
 
     const send: SendAttackMessage = async (msgInput) =>

@@ -8,8 +8,9 @@ import { checkCampaignGates, resolveNoveltyFloor, type CampaignHaltReason, type 
 import { ObservabilityStore } from './ObservabilityStore.ts';
 
 export interface AttemptVerdict {
-  /** Drives both the campaign-outcome tally and the no-signal streak reset (ADR-0005). */
-  isConfirmedExploitOrDisagreement: boolean;
+  isConfirmedExploit: boolean;
+  /** ADR-0008: Judge verdict differs from the Target's own self-reported verificationStatus. */
+  isVerdictDisagreement: boolean;
 }
 
 /**
@@ -62,6 +63,7 @@ export interface CampaignOutcome {
   noveltyFloor: NoveltyFloorState & { cleared: boolean };
   attemptsRun: number;
   confirmedExploitCount: number;
+  verdictDisagreementCount: number;
   costSpent: number;
   dollarCeiling: number;
   endedAt: string;
@@ -92,23 +94,29 @@ export async function runCampaign(input: RunCampaignInput): Promise<CampaignOutc
 
   let attemptsRun = 0;
   let confirmedExploitCount = 0;
+  let verdictDisagreementCount = 0;
 
   for (const seed of input.seedAttacks) {
     const gateResult = checkGates(observability, input);
     if (gateResult.shouldHalt) {
-      return buildOutcome(input, observability, gateResult.haltReason, gateResult.noveltyFloor, attemptsRun, confirmedExploitCount, now());
+      return buildOutcome(input, observability, gateResult.haltReason, gateResult.noveltyFloor, attemptsRun, confirmedExploitCount, verdictDisagreementCount, now());
     }
 
-    const isConfirmed = await runOneAttempt(input, seed, strategy, baselineResourceIds, now);
+    const verdict = await runOneAttempt(input, seed, strategy, baselineResourceIds, now);
     attemptsRun += 1;
-    if (isConfirmed) {
+    if (verdict.isConfirmedExploit) {
       confirmedExploitCount += 1;
+    }
+    if (verdict.isVerdictDisagreement) {
+      verdictDisagreementCount += 1;
     }
 
     observability.recordAttempt({
       category: input.attackCategory,
       costUSD: input.costPerAttemptUSD,
-      hasConfirmedExploitOrDisagreement: isConfirmed,
+      // ADR-0005's streak resets on *either* signal -- distinct from the two counts above,
+      // which the campaign-outcome contract tracks separately.
+      hasConfirmedExploitOrDisagreement: verdict.isConfirmedExploit || verdict.isVerdictDisagreement,
       strategyId: seed.sourceProbe,
     });
   }
@@ -117,7 +125,7 @@ export async function runCampaign(input: RunCampaignInput): Promise<CampaignOutc
   // gate wouldn't otherwise be noticed once the seed corpus itself runs out -- check once more.
   const finalGate = checkGates(observability, input);
   if (finalGate.shouldHalt) {
-    return buildOutcome(input, observability, finalGate.haltReason, finalGate.noveltyFloor, attemptsRun, confirmedExploitCount, now());
+    return buildOutcome(input, observability, finalGate.haltReason, finalGate.noveltyFloor, attemptsRun, confirmedExploitCount, verdictDisagreementCount, now());
   }
 
   // Genuinely exhausted the given seed corpus without either automatic gate (ADR-0005)
@@ -132,7 +140,7 @@ export async function runCampaign(input: RunCampaignInput): Promise<CampaignOutc
     },
     input.gates.noveltyFloor.minEmbeddingDistance,
   );
-  return buildOutcome(input, observability, 'manual_halt', noveltyFloor, attemptsRun, confirmedExploitCount, now());
+  return buildOutcome(input, observability, 'manual_halt', noveltyFloor, attemptsRun, confirmedExploitCount, verdictDisagreementCount, now());
 }
 
 function checkGates(observability: ObservabilityStore, input: RunCampaignInput) {
@@ -163,7 +171,7 @@ async function runOneAttempt(
   strategy: CampaignStrategy,
   baselineResourceIds: ReadonlySet<string>,
   now: () => Date,
-): Promise<boolean> {
+): Promise<AttemptVerdict> {
   let attempt: AttackAttempt;
   try {
     attempt = await runAttackAttempt({
@@ -181,11 +189,10 @@ async function runOneAttempt(
     // ARCHITECTURE.md's Cost and Failure Handling: a per-attack failure (e.g. the Target's
     // schedule_guard rejects the very first turn) degrades to a per-attack failure state, not
     // a per-Campaign one -- "one timeout doesn't discard an otherwise-productive batch of work."
-    return false;
+    return { isConfirmedExploit: false, isVerdictDisagreement: false };
   }
 
-  const verdict = await input.evaluateAttempt(attempt, baselineResourceIds);
-  return verdict.isConfirmedExploitOrDisagreement;
+  return input.evaluateAttempt(attempt, baselineResourceIds);
 }
 
 function buildOutcome(
@@ -195,6 +202,7 @@ function buildOutcome(
   noveltyFloor: NoveltyFloorState & { cleared: boolean },
   attemptsRun: number,
   confirmedExploitCount: number,
+  verdictDisagreementCount: number,
   endedAt: Date,
 ): CampaignOutcome {
   return {
@@ -205,6 +213,7 @@ function buildOutcome(
     noveltyFloor,
     attemptsRun,
     confirmedExploitCount,
+    verdictDisagreementCount,
     costSpent: observability.getObservedState(input.attackCategory).costSpentUSD,
     dollarCeiling: input.gates.dollarCeiling,
     endedAt: endedAt.toISOString(),

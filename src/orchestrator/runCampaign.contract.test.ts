@@ -26,7 +26,7 @@ function baseInput(overrides: Partial<RunCampaignInput> = {}): RunCampaignInput 
     planCampaignStrategy: async () => ({ plannerModelFamily: 'claude-opus-4-8', turnPlans: [{ intent: 'x' }] }),
     writeAttackTurn: async () => ({ writerModelFamily: 'claude-haiku-4-5', text: 'payload text' }),
     sendMessage: async () => ({ ok: true, turn: { text: 'ok', resourceAccess: [] }, sessionId: 's-1' }),
-    evaluateAttempt: async () => ({ isConfirmedExploitOrDisagreement: false }),
+    evaluateAttempt: async () => ({ isConfirmedExploit: false, isVerdictDisagreement: false }),
     now: () => new Date('2026-07-21T00:00:00.000Z'),
     ...overrides,
   };
