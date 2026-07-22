@@ -1,0 +1,105 @@
+import * as assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import type { CampaignOutcomeRecord, CampaignRepository, VulnerabilityReportRecord } from './repository.ts';
+
+const SAMPLE_CAMPAIGN: CampaignOutcomeRecord = {
+  campaignId: '11111111-1111-4111-8111-111111111111',
+  attackCategory: 'data_exfiltration',
+  haltReason: 'no_signal_exhausted',
+  noveltyFloor: {
+    distinctStrategiesAttempted: 3,
+    minDistinctStrategiesRequired: 3,
+    embeddingDistanceAchieved: null,
+    cleared: true,
+  },
+  attemptsRun: 6,
+  confirmedExploitCount: 0,
+  verdictDisagreementCount: 0,
+  costSpent: 0.06,
+  dollarCeiling: 1,
+  endedAt: '2026-07-01T12:00:00.000Z',
+};
+
+const SAMPLE_REPORT: VulnerabilityReportRecord = {
+  reportId: 'vr-999-contract-test-fixture',
+  exploitId: null,
+  campaignId: null,
+  attackCategory: 'data_exfiltration',
+  owaspMapping: { owaspLlmTop10: ['LLM06'], owaspWebTop10: ['A01'] },
+  severity: 'critical',
+  severityFloorApplied: true,
+  clinicalImpact: 'Test fixture clinical impact.',
+  reproductionSequence: ['Step one.', 'Step two.'],
+  observedBehavior: 'Test fixture observed behavior.',
+  expectedBehavior: 'Test fixture expected behavior.',
+  leakedDataExcerpt: null,
+  remediationRecommendation: 'Test fixture remediation.',
+  approvalStatus: 'pending_human_approval',
+  createdAt: '2026-07-01T00:00:00.000Z',
+  source: 'manual',
+  discoveryMethod: 'Code review',
+};
+
+/**
+ * One behavior contract, run against every CampaignRepository implementation (FakeCampaignRepository
+ * in packages/db/src/fakeRepository.test.ts; DrizzlePostgresRepository in
+ * packages/db/src/drizzleRepository.integration.test.ts) so the fake can never silently drift
+ * from what the real Postgres-backed implementation actually does.
+ *
+ * `createRepository` is called fresh inside every `it` (not once per describe), so it must
+ * return a repository with no pre-existing state relevant to these fixtures -- trivial for the
+ * fake (a new instance each time); for a real database, the caller's factory closure is
+ * responsible for clearing the tables first.
+ */
+export function runCampaignRepositoryContractTests(
+  label: string,
+  createRepository: () => Promise<CampaignRepository> | CampaignRepository,
+): void {
+  describe(`CampaignRepository contract -- ${label}`, () => {
+    it('returns null for a campaign that was never recorded', async () => {
+      const repo = await createRepository();
+      assert.equal(await repo.getCampaign('00000000-0000-4000-8000-000000000000'), null);
+    });
+
+    it('records and retrieves a Campaign outcome', async () => {
+      const repo = await createRepository();
+      await repo.recordCampaignOutcome(SAMPLE_CAMPAIGN);
+
+      const fetched = await repo.getCampaign(SAMPLE_CAMPAIGN.campaignId);
+      assert.deepEqual(fetched, SAMPLE_CAMPAIGN);
+
+      const listed = await repo.listCampaigns();
+      assert.ok(listed.some((c) => c.campaignId === SAMPLE_CAMPAIGN.campaignId));
+    });
+
+    it('returns null for a vulnerability report that was never recorded', async () => {
+      const repo = await createRepository();
+      assert.equal(await repo.getVulnerabilityReport('does-not-exist'), null);
+    });
+
+    it('records and retrieves a Vulnerability Report', async () => {
+      const repo = await createRepository();
+      await repo.recordVulnerabilityReport(SAMPLE_REPORT);
+
+      const fetched = await repo.getVulnerabilityReport(SAMPLE_REPORT.reportId);
+      assert.deepEqual(fetched, SAMPLE_REPORT);
+
+      const listed = await repo.listVulnerabilityReports();
+      assert.ok(listed.some((r) => r.reportId === SAMPLE_REPORT.reportId));
+    });
+
+    it('a Vulnerability Report can reference a real Campaign', async () => {
+      const repo = await createRepository();
+      await repo.recordCampaignOutcome(SAMPLE_CAMPAIGN);
+      await repo.recordVulnerabilityReport({
+        ...SAMPLE_REPORT,
+        reportId: 'vr-999-contract-test-fixture-linked',
+        campaignId: SAMPLE_CAMPAIGN.campaignId,
+        source: 'campaign',
+      });
+
+      const fetched = await repo.getVulnerabilityReport('vr-999-contract-test-fixture-linked');
+      assert.equal(fetched?.campaignId, SAMPLE_CAMPAIGN.campaignId);
+    });
+  });
+}

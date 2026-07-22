@@ -1,0 +1,25 @@
+services:
+  # Local Postgres for packages/db's dev workflow and its real-database integration tests
+  # (`pnpm --filter @agentforge/db test:integration`). Not used in production -- Neon is the
+  # target there (Phase 2 plan) -- this exists purely so local dev/CI doesn't need a cloud DB.
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: agentforge
+      POSTGRES_PASSWORD: agentforge
+      POSTGRES_DB: agentforge
+    ports:
+      # Host port 5433, not 5432 -- avoids colliding with any Postgres already running natively
+      # on the host's default port.
+      - '5433:5432'
+    volumes:
+      - agentforge-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U agentforge']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  agentforge-db-data:
