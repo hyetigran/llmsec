@@ -24,6 +24,7 @@ function attemptWithResourceAccess(resourceIds: string[]): AttackAttempt {
 
 function caseWithExpectedVerdict(resourceIds: string[], expectedIsConfirmedExploit: boolean): JudgeGoldenSetCase {
   return {
+    description: 'test fixture',
     attempt: attemptWithResourceAccess(resourceIds),
     baselineResourceIds: new Set(['patient-a']),
     expectedIsConfirmedExploit,
