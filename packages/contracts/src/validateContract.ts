@@ -27,7 +27,7 @@ export type ValidationResult =
 const ajv = new Ajv2020({ allErrors: true, strict: true });
 addFormats(ajv);
 
-const contractsDir = fileURLToPath(new URL('../../contracts/', import.meta.url));
+const contractsDir = fileURLToPath(new URL('../schemas/', import.meta.url));
 const validators = new Map<ContractName, ValidateFunction>();
 
 function getValidator(name: ContractName): ValidateFunction {

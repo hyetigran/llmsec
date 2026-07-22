@@ -1,6 +1,6 @@
 import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { validateContract } from '../contracts/validateContract.ts';
+import { validateContract } from '@agentforge/contracts';
 import { evaluatePromptInjectionAttempt } from './evaluatePromptInjectionAttempt.ts';
 import { buildCanaryComplianceResponse } from '../shared/promptInjectionCanary.ts';
 

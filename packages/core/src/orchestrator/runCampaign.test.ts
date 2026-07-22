@@ -11,7 +11,7 @@ import { createEvaluateDataExfiltrationAttempt } from '../judge/createEvaluateDa
 import { createDocumentExploit } from '../documentation/createDocumentExploit.ts';
 import type { DocumentExploit } from '../documentation/documentExploit.ts';
 import type { VulnerabilityReport } from '../documentation/buildVulnerabilityReport.ts';
-import { validateContract } from '../contracts/validateContract.ts';
+import { validateContract } from '@agentforge/contracts';
 
 const CAMPAIGN_ID = '11111111-1111-1111-1111-111111111111';
 

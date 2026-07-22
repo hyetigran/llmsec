@@ -3,24 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "description": "AgentForge — multi-agent adversarial evaluation platform for AI-assisted applications",
-  "type": "module",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "tsx --test \"src/**/*.test.ts\"",
-    "campaign:live": "tsx --env-file=.env scripts/runLiveCampaign.ts"
-  },
-  "dependencies": {
-    "@anthropic-ai/sdk": "^0.112.4",
-    "ajv": "^8.17.1",
-    "ajv-formats": "^3.0.1"
-  },
-  "devDependencies": {
-    "@types/node": "^22.15.32",
-    "tsx": "^4.20.3",
-    "typescript": "^5.8.3"
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "campaign:live": "pnpm --filter @agentforge/core run campaign:live"
   }
 }
