@@ -30,7 +30,11 @@ export default async function DashboardHome() {
           value={vulnerabilityReports.length}
           href="/vulnerability-reports"
         />
-        <SummaryCard label="Open critical findings" value={openCriticalReports} href="/vulnerability-reports" />
+        <SummaryCard
+          label="Open critical Vulnerability Reports"
+          value={openCriticalReports}
+          href="/vulnerability-reports"
+        />
       </div>
 
       <nav className="flex flex-col gap-3 sm:flex-row">
@@ -49,7 +53,7 @@ export default async function DashboardHome() {
         >
           <h2 className="font-medium text-zinc-950 dark:text-zinc-50">Vulnerability Reports &rarr;</h2>
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            Findings from both the Documentation Agent and manual code review.
+            Vulnerability Reports from both the Documentation Agent and manual code review.
           </p>
         </Link>
       </nav>

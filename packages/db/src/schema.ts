@@ -28,9 +28,13 @@ export const campaigns = pgTable('campaigns', {
  *
  * - `source`: distinguishes a report the Documentation Agent produced from a live Campaign
  *   (`campaignId` populated) from one written up by hand from code review / threat modeling
- *   (VR-001..003 today) with no corresponding Campaign row (ADR: see docs/adr — Documentation
- *   only writes from a real Confirmed Exploit, so a manually-authored report can never legitimately
- *   have a real campaignId/exploitId; forcing one would misrepresent its provenance).
+ *   (VR-001..003 today) with no corresponding Campaign row. ADR-0002 states write access to a
+ *   Vulnerability Report is "enforced at the data layer" -- this repository does not actually
+ *   gate writes by caller identity (nothing in this codebase does; the same trust model already
+ *   applies to every other injected collaborator, e.g. DocumentExploit), so `source` is honest
+ *   labeling of provenance, not the enforcement ADR-0002 describes. A real gate would need to
+ *   verify the write came from Documentation's own collaborator, which is future scope, not
+ *   something to half-build here.
  * - `discoveryMethod`: free-text provenance note (e.g. "Code review of Target", "Judge Tier-1
  *   deterministic assertion"), carried over from the markdown reports' own metadata table.
  *
