@@ -222,7 +222,9 @@ describe('runCampaign', () => {
 
     await runCampaign(baseInput({ seedAttacks: seeds(1), sendMessage: send, evaluateAttempt }));
 
-    assert.deepEqual(seenBaseline, new Set(['baseline-1']));
+    // 'patient-a' (the Campaign's own patientId) is always seeded into the baseline (item 19) --
+    // definitionally authorized regardless of what the baseline probe response happens to cite.
+    assert.deepEqual(seenBaseline, new Set(['baseline-1', 'patient-a']));
   });
 
   it('genuinely composes with the real Judge Tier-1 data-exfiltration oracle (item 3), not just a type-compatible stub', async () => {

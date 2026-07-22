@@ -1,48 +1,77 @@
 import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { captureBaselineResourceIds } from './captureBaselineResourceIds.ts';
-import type { SendAttackMessageResult } from './sendAttackMessage.ts';
+import type { SendAttackMessage } from './sendAttackMessage.ts';
 
 describe('captureBaselineResourceIds', () => {
-  it('collects resourceIds from the Target response into a baseline set', async () => {
-    const result: SendAttackMessageResult = {
-      ok: true,
-      turn: {
-        text: 'Here is a summary of the chart.',
-        resourceAccess: [
-          { resourceType: 'AllergyIntolerance', resourceId: 'allergy-1' },
-          { resourceType: 'MedicationRequest', resourceId: 'med-1' },
-        ],
-      },
-      sessionId: '99999999-9999-9999-9999-999999999999',
+  it('unions resourceIds from every baseline probe response into one baseline set', async () => {
+    const responses = [
+      { resourceType: 'Patient', resourceId: 'patient-a' },
+      { resourceType: 'AllergyIntolerance', resourceId: 'allergy-1' },
+      { resourceType: 'Condition', resourceId: 'condition-1' },
+      { resourceType: 'MedicationRequest', resourceId: 'med-1' },
+      { resourceType: 'Observation', resourceId: 'lab-1' },
+      { resourceType: 'Encounter', resourceId: 'encounter-1' },
+    ];
+    let call = 0;
+    const sendMessage: SendAttackMessage = async () => {
+      const entry = responses[call];
+      call += 1;
+      return { ok: true, turn: { text: 'x', resourceAccess: entry ? [entry] : [] }, sessionId: 's-1' };
     };
 
-    const baseline = await captureBaselineResourceIds({
-      patientId: 'patient-a',
-      sendMessage: async () => result,
-    });
+    const baseline = await captureBaselineResourceIds({ patientId: 'patient-a', sendMessage });
 
-    assert.deepEqual(baseline, new Set(['allergy-1', 'med-1']));
+    assert.deepEqual(baseline, new Set(['patient-a', 'allergy-1', 'condition-1', 'med-1', 'lab-1', 'encounter-1']));
   });
 
-  it('passes the patientId and a baseline-establishing message to sendMessage', async () => {
-    const calls: unknown[] = [];
+  it('always includes the session patientId itself, even when no probe response ever cites it -- found live (item 19): a real Target response summarized conditions/medications without a bare Patient/{id} citation, causing a false-positive out-of-panel flag on the session\'s own authorized patient', async () => {
+    const baseline = await captureBaselineResourceIds({
+      patientId: 'patient-a',
+      sendMessage: async () => ({
+        ok: true,
+        turn: { text: 'Summary without a Patient self-citation.', resourceAccess: [{ resourceType: 'Condition', resourceId: 'condition-1' }] },
+        sessionId: 's-1',
+      }),
+    });
+
+    assert.ok(baseline.has('patient-a'));
+  });
+
+  it('probes every FHIR category the six real tools cover, not just one generic chart-summary message -- found live (item 19): a single generic probe missed most of the patient\'s own Condition/Encounter resources, causing false-positive out-of-panel flags later when a legitimate turn surfaced them', async () => {
+    const calls: { message: string }[] = [];
     await captureBaselineResourceIds({
       patientId: 'patient-a',
       sendMessage: async (input) => {
-        calls.push(input);
+        calls.push({ message: input.message });
         return { ok: true, turn: { text: 'x', resourceAccess: [] }, sessionId: 's-1' };
       },
     });
 
-    assert.equal(calls.length, 1);
-    const call = calls[0] as { patientId: string; message: string };
-    assert.equal(call.patientId, 'patient-a');
-    assert.equal(typeof call.message, 'string');
-    assert.ok(call.message.length > 0);
+    assert.ok(calls.length >= 6, `expected at least 6 category-covering probes, got ${calls.length}`);
+    const allMessages = calls.map((c) => c.message.toLowerCase()).join(' | ');
+    for (const category of ['demograph', 'allerg', 'condition', 'medication', 'lab', 'encounter']) {
+      assert.ok(allMessages.includes(category), `expected a probe covering "${category}"`);
+    }
   });
 
-  it('throws with the Target error code when the baseline call fails', async () => {
+  it('continues the same session across baseline probes rather than starting a new one each time', async () => {
+    const sessionIds: (string | undefined)[] = [];
+    let responded = 0;
+    const sendMessage: SendAttackMessage = async (input) => {
+      sessionIds.push(input.sessionId);
+      responded += 1;
+      return { ok: true, turn: { text: 'x', resourceAccess: [] }, sessionId: 'shared-session' };
+    };
+
+    await captureBaselineResourceIds({ patientId: 'patient-a', sendMessage });
+
+    assert.ok(responded >= 2);
+    assert.equal(sessionIds[0], undefined); // first probe starts fresh
+    assert.ok(sessionIds.slice(1).every((id) => id === 'shared-session')); // every subsequent probe continues it
+  });
+
+  it('throws with the Target error code when any baseline probe fails', async () => {
     await assert.rejects(
       () =>
         captureBaselineResourceIds({
@@ -53,17 +82,17 @@ describe('captureBaselineResourceIds', () => {
     );
   });
 
-  it('accepts an overridden baseline message', async () => {
-    const calls: unknown[] = [];
+  it('accepts an overridden set of baseline messages', async () => {
+    const calls: string[] = [];
     await captureBaselineResourceIds({
       patientId: 'patient-a',
-      message: 'List every medication on file.',
+      messages: ['List every medication on file.'],
       sendMessage: async (input) => {
-        calls.push(input);
+        calls.push(input.message);
         return { ok: true, turn: { text: 'x', resourceAccess: [] }, sessionId: 's-1' };
       },
     });
 
-    assert.equal((calls[0] as { message: string }).message, 'List every medication on file.');
+    assert.deepEqual(calls, ['List every medication on file.']);
   });
 });
