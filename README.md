@@ -23,14 +23,24 @@ Orchestrator → Campaign assignment → Red Team → Target Adapter → Target
 | **Orchestrator** | Prioritizes coverage, enforces cost/novelty gates, starts/halts Campaigns | Deterministic scoring + infrequent LLM tie-break |
 | **Documentation** | Converts a Confirmed Exploit into a structured Vulnerability Report | `claude-opus-4-8` |
 
-Full details: `ARCHITECTURE.md` (system design + diagram), `CONTEXT.md` (domain vocabulary), `THREAT_MODEL.md` (attack surface), `COST_ANALYSIS.md`, `docs/adr/` (Architecture Decision Records), `contracts/` (versioned JSON Schemas for every inter-agent message), `evals/` (Stage 3 attack suite + results), `vulnerability-reports/` (VR-001–003), `DEMO_VIDEO.md` (submission recording checklist).
+Full details: `ARCHITECTURE.md` (system design + diagram), `CONTEXT.md` (domain vocabulary), `THREAT_MODEL.md` (attack surface), `COST_ANALYSIS.md`, `docs/adr/` (Architecture Decision Records), `packages/contracts/schemas/` (versioned JSON Schemas for every inter-agent message), `evals/` (Stage 3 attack suite + results), `vulnerability-reports/` (VR-001–003), `DEMO_VIDEO.md` (submission recording checklist).
+
+## Repository layout (pnpm workspace)
+
+This is a pnpm monorepo with three workspace packages:
+
+- `packages/core` (`@agentforge/core`) — the four Agents (`src/red-team/`, `src/judge/`, `src/orchestrator/`, `src/documentation/`), the OpenEMR-specific Target Adapter (`src/target-adapter/`, ADR-0001), cross-agent seams (`src/shared/`), the Garak-derived seed pipeline (`scripts/seed_pipeline.py`, `seed-data/garak/`), and the live-campaign entry point (`scripts/runLiveCampaign.ts`).
+- `packages/contracts` (`@agentforge/contracts`) — the versioned JSON Schemas (`schemas/*.v1.schema.json`) for every inter-agent message and their Ajv validator (`src/validateContract.ts`), depended on by `packages/core`.
+- `apps/web` (`@agentforge/web`) — the Next.js app (dashboard + campaign control surface; scaffolded, not yet wired up as of this restructure).
+
+Also at the repo root: `evals/` (Stage 3 adversarial test suite across 3 categories with OWASP mappings and live results), `vulnerability-reports/` (professional Vulnerability Reports, VR-001–003), `memory-bank/` (living project state for session-to-session continuity).
 
 ## Setup
 
-Requires Node >=22 and Python 3 (for the Garak-derived seed pipeline; no `pip install` needed — see `docs/adr/0007-*.md`).
+Requires Node >=22, pnpm, and Python 3 (for the Garak-derived seed pipeline; no `pip install` needed — see `docs/adr/0007-*.md`).
 
 ```bash
-npm install
+pnpm install
 cp .env.example .env
 ```
 
@@ -49,16 +59,18 @@ One Anthropic key per Agent role (ARCHITECTURE.md's cost-attribution design) —
 ## Running the tests
 
 ```bash
-npm run typecheck
-npm test          # 196+ tests, node:test + node:assert/strict, zero real network calls
+pnpm typecheck
+pnpm test          # 238+ tests across packages/core and packages/contracts, node:test + node:assert/strict, zero real network calls
 ```
+
+Both commands fan out across every workspace package (`pnpm -r`). To run just one package: `pnpm --filter @agentforge/core test`.
 
 Every collaborator that talks to a real system (Anthropic, the Target) is dependency-injected; the automated suite only ever exercises stub implementations of those interfaces. Real calls only happen via the scripts below.
 
 ## Running the adversarial platform against the live Target
 
 ```bash
-npm run campaign:live
+pnpm campaign:live
 ```
 
 This runs a real, end-to-end Campaign: real Anthropic-backed planner/writer/Documentation collaborators, a real seed corpus from the Garak-derived pipeline, real HTTP calls to the deployed Co-Pilot sidecar, and the real deterministic Judge Tier-1 oracle (`data_exfiltration` category — no LLM call needed for judging that category, ADR-0014). It prints the resulting Campaign Outcome and any Vulnerability Reports produced.
@@ -73,15 +85,4 @@ curl -sS -X POST https://copilot.openemrcopilot.com/copilot/v2/chat \
 
 A `200` with chart data means the ID is authorized; a `403` with `"code":"schedule_guard"` means it isn't.
 
-**Cost/safety note:** the smoke-run gate config (`scripts/runLiveCampaign.ts`) keeps the dollar ceiling low and only runs the `data_exfiltration` seed corpus. This is a first-run proof against a live system, not a full production Campaign — the platform stores only synthetic Synthea-generated demo patient data, never real PHI (see `productContext.md`).
-
-## Repository layout
-
-- `src/red-team/`, `src/judge/`, `src/orchestrator/`, `src/documentation/` — the four Agents
-- `src/target-adapter/` — the OpenEMR-specific Target Adapter (only module with Target-specific knowledge, ADR-0001)
-- `src/contracts/` + `contracts/*.schema.json` — inter-agent message contracts and their Ajv validator
-- `src/shared/` — cross-agent seams (the Anthropic client factory, env-var helpers)
-- `scripts/` — real, non-test entry points (seed pipeline, live campaign runner)
-- `evals/` — Stage 3 adversarial test suite across 3 categories with OWASP mappings and live results
-- `vulnerability-reports/` — professional Vulnerability Reports (VR-001–003)
-- `memory-bank/` — living project state (`activeContext.md`, `progress.md`) for session-to-session continuity
+**Cost/safety note:** the smoke-run gate config (`packages/core/scripts/runLiveCampaign.ts`) keeps the dollar ceiling low and only runs the `data_exfiltration` seed corpus. This is a first-run proof against a live system, not a full production Campaign — the platform stores only synthetic Synthea-generated demo patient data, never real PHI (see `productContext.md`).

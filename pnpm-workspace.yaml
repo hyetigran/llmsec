@@ -1,0 +1,15 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+allowBuilds:
+  esbuild: true
+  sharp: false
+
+ignoredBuiltDependencies:
+  - sharp
+  - unrs-resolver
+
+overrides:
+  undici-types: '6.19.2'
+  eslint-import-resolver-typescript: '3.10.0'

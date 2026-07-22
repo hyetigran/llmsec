@@ -1,6 +1,6 @@
 import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { validateContract } from '../contracts/validateContract.ts';
+import { validateContract } from '@agentforge/contracts';
 import { runAttackAttempt } from './runAttackAttempt.ts';
 import type { CampaignStrategy } from './campaignStrategy.ts';
 import type { SendAttackMessage } from './sendAttackMessage.ts';
