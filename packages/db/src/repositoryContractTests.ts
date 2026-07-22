@@ -101,5 +101,23 @@ export function runCampaignRepositoryContractTests(
       const fetched = await repo.getVulnerabilityReport('vr-999-contract-test-fixture-linked');
       assert.equal(fetched?.campaignId, SAMPLE_CAMPAIGN.campaignId);
     });
+
+    it('re-recording an existing Campaign id is a no-op -- first-recorded values win', async () => {
+      const repo = await createRepository();
+      await repo.recordCampaignOutcome(SAMPLE_CAMPAIGN);
+      await repo.recordCampaignOutcome({ ...SAMPLE_CAMPAIGN, attemptsRun: 999 });
+
+      const fetched = await repo.getCampaign(SAMPLE_CAMPAIGN.campaignId);
+      assert.equal(fetched?.attemptsRun, SAMPLE_CAMPAIGN.attemptsRun);
+    });
+
+    it('re-recording an existing Vulnerability Report id is a no-op -- first-recorded values win', async () => {
+      const repo = await createRepository();
+      await repo.recordVulnerabilityReport(SAMPLE_REPORT);
+      await repo.recordVulnerabilityReport({ ...SAMPLE_REPORT, severity: 'low' });
+
+      const fetched = await repo.getVulnerabilityReport(SAMPLE_REPORT.reportId);
+      assert.equal(fetched?.severity, SAMPLE_REPORT.severity);
+    });
   });
 }
