@@ -10,7 +10,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "tsx --test \"src/**/*.test.ts\""
+    "test": "tsx --test \"src/**/*.test.ts\"",
+    "campaign:live": "tsx --env-file=.env scripts/runLiveCampaign.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.112.4",

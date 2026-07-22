@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { MessageCreateParamsNonStreaming, Message } from '@anthropic-ai/sdk/resources/messages';
+import { requireEnv } from './requireEnv.ts';
 
 /**
  * The minimal shape Red Team's LLM collaborators actually need from an Anthropic client --
@@ -18,9 +19,5 @@ export interface AnthropicMessagesClient {
  * e.g. LLMSEC_REDTEAM_WRITER for the writer -- rather than one shared ANTHROPIC_API_KEY).
  */
 export function createAnthropicClientFromEnv(envVarName: string): AnthropicMessagesClient {
-  const apiKey = process.env[envVarName];
-  if (apiKey === undefined || apiKey === '') {
-    throw new Error(`Missing required environment variable: ${envVarName}`);
-  }
-  return new Anthropic({ apiKey });
+  return new Anthropic({ apiKey: requireEnv(envVarName) });
 }

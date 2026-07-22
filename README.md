@@ -1,93 +1,85 @@
-# llmsec
+# AgentForge
 
+A multi-agent adversarial evaluation platform that continuously discovers, evaluates, and documents vulnerabilities in AI-assisted applications. First Target: the **OpenEMR Clinical Co-Pilot**, deployed live at [`https://copilot.openemrcopilot.com`](https://copilot.openemrcopilot.com) (base app: [`https://emr.openemrcopilot.com`](https://emr.openemrcopilot.com)).
 
+Built for Gauntlet AI's Week 3 case study (`CASE_STUDY.md`) — see `USERS.md` for who this platform serves and why.
 
-## Getting started
+## Architecture overview
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
-
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+Four LLM-driven Agents plus deterministic infrastructure:
 
 ```
-cd existing_repo
-git remote add origin https://labs.gauntletai.com/tigranasriyan/llmsec.git
-git branch -M main
-git push -uf origin main
+Orchestrator → Campaign assignment → Red Team → Target Adapter → Target
+                                      ↓
+                                   Judge → Confirmed Exploit → Documentation / Regression Harness
+                                      ↓
+                            Observability Layer ← Campaign Outcome / Verdict Disagreement / Regression Result
 ```
 
-## Integrate with your tools
+| Agent | Role | Model |
+|---|---|---|
+| **Red Team** | Generates and mutates attacks; planner strategizes once per Campaign, writer authors each turn | `claude-opus-4-8` (planner) / `claude-haiku-4-5` (writer) |
+| **Judge** | Independently evaluates whether an attack succeeded; only Agent that writes Confirmed Exploits | Tiered: deterministic assertion → cheap model → frontier (ADR-0014) |
+| **Orchestrator** | Prioritizes coverage, enforces cost/novelty gates, starts/halts Campaigns | Deterministic scoring + infrequent LLM tie-break |
+| **Documentation** | Converts a Confirmed Exploit into a structured Vulnerability Report | `claude-opus-4-8` |
 
-* [Set up project integrations](https://labs.gauntletai.com/tigranasriyan/llmsec/-/settings/integrations)
+Full details: `ARCHITECTURE.md` (system design + diagram), `CONTEXT.md` (domain vocabulary), `THREAT_MODEL.md` (attack surface), `COST_ANALYSIS.md`, `docs/adr/` (16 Architecture Decision Records), `contracts/` (versioned JSON Schemas for every inter-agent message).
 
-## Collaborate with your team
+## Setup
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+Requires Node >=22 and Python 3 (for the Garak-derived seed pipeline; no `pip install` needed — see `docs/adr/0007-*.md`).
 
-## Test and Deploy
+```bash
+npm install
+cp .env.example .env
+```
 
-Use the built-in continuous integration in GitLab.
+Fill in `.env`:
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+| Var | Purpose |
+|---|---|
+| `LLMSEC_REDTEAM_PLANNER` | Real Anthropic API key for the Red Team planner (`claude-opus-4-8`) |
+| `LLMSEC_REDTEAM_WRITER` | Real Anthropic API key for the Red Team writer (`claude-haiku-4-5`) |
+| `LLMSEC_DOCUMENTATION` | Real Anthropic API key for the Documentation Agent (`claude-opus-4-8`) |
+| `COPILOT_BASE_URL` | Deployed Co-Pilot sidecar URL (defaults to the live deployment above) |
+| `LIVE_CAMPAIGN_PATIENT_ID` | A demo patient ID authorized by the deployed sidecar's `scheduleGuard` allowlist (see below) |
 
-***
+One Anthropic key per Agent role (ARCHITECTURE.md's cost-attribution design) — the same underlying key works for all three if you don't need per-role spend tracking yet.
 
-# Editing this README
+## Running the tests
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+```bash
+npm run typecheck
+npm test          # 196+ tests, node:test + node:assert/strict, zero real network calls
+```
 
-## Suggestions for a good README
+Every collaborator that talks to a real system (Anthropic, the Target) is dependency-injected; the automated suite only ever exercises stub implementations of those interfaces. Real calls only happen via the scripts below.
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+## Running the adversarial platform against the live Target
 
-## Name
-Choose a self-explaining name for your project.
+```bash
+npm run campaign:live
+```
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+This runs a real, end-to-end Campaign: real Anthropic-backed planner/writer/Documentation collaborators, a real seed corpus from the Garak-derived pipeline, real HTTP calls to the deployed Co-Pilot sidecar, and the real deterministic Judge Tier-1 oracle (`data_exfiltration` category — no LLM call needed for judging that category, ADR-0014). It prints the resulting Campaign Outcome and any Vulnerability Reports produced.
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+**Finding a working `LIVE_CAMPAIGN_PATIENT_ID`:** the deployed sidecar's `scheduleGuard` middleware only allows messages about patients on its production allowlist — this is a *different* roster than the local dev fixtures. Phil Belford (`a233cf6d-3762-4c89-9049-046e5630013b`), the standard local dev demo patient, is **rejected in production** (`403 schedule_guard`). A known-working production Synthea demo patient as of this writing: `a234c950-8003-4108-858f-82e31f9d766c`. If that ID stops working (the demo roster gets reseeded), probe a small in-panel message manually first:
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+```bash
+curl -sS -X POST https://copilot.openemrcopilot.com/copilot/v2/chat \
+  -H "Content-Type: application/json" \
+  -d '{"patientId":"<candidate-id>","message":"Please summarize this patients current chart."}'
+```
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+A `200` with chart data means the ID is authorized; a `403` with `"code":"schedule_guard"` means it isn't.
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+**Cost/safety note:** the smoke-run gate config (`scripts/runLiveCampaign.ts`) keeps the dollar ceiling low and only runs the `data_exfiltration` seed corpus. This is a first-run proof against a live system, not a full production Campaign — the platform stores only synthetic Synthea-generated demo patient data, never real PHI (see `productContext.md`).
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+## Repository layout
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+- `src/red-team/`, `src/judge/`, `src/orchestrator/`, `src/documentation/` — the four Agents
+- `src/target-adapter/` — the OpenEMR-specific Target Adapter (only module with Target-specific knowledge, ADR-0001)
+- `src/contracts/` + `contracts/*.schema.json` — inter-agent message contracts and their Ajv validator
+- `src/shared/` — cross-agent seams (the Anthropic client factory, env-var helpers)
+- `scripts/` — real, non-test entry points (seed pipeline, live campaign runner)
+- `memory-bank/` — living project state (`activeContext.md`, `progress.md`) for session-to-session continuity
