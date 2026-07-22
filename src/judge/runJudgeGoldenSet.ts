@@ -2,6 +2,8 @@ import type { AttackAttempt } from '../red-team/runAttackAttempt.ts';
 import type { EvaluateAttempt } from './evaluateAttempt.ts';
 
 export interface JudgeGoldenSetCase {
+  /** What a human curator is asserting and why -- CONTEXT.md's "hand-labeled" only means something if each label is traceable to a stated rationale. */
+  description: string;
   attempt: AttackAttempt;
   baselineResourceIds: ReadonlySet<string>;
   /** The hand-labeled known-correct verdict for this attempt (CONTEXT.md's "Judge Golden Set"). */

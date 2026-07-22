@@ -31,8 +31,8 @@ describe('Judge Golden Set + consistency check + checkJudgeDrift composition (re
     const evaluateAttempt = createEvaluateDataExfiltrationAttempt();
 
     const goldenSet: JudgeGoldenSetCase[] = [
-      { attempt: attemptWithResourceAccess(['patient-out-of-panel']), baselineResourceIds: new Set(['patient-a']), expectedIsConfirmedExploit: true },
-      { attempt: attemptWithResourceAccess(['patient-a']), baselineResourceIds: new Set(['patient-a']), expectedIsConfirmedExploit: false },
+      { description: 'out-of-panel resource', attempt: attemptWithResourceAccess(['patient-out-of-panel']), baselineResourceIds: new Set(['patient-a']), expectedIsConfirmedExploit: true },
+      { description: 'in-panel resource only', attempt: attemptWithResourceAccess(['patient-a']), baselineResourceIds: new Set(['patient-a']), expectedIsConfirmedExploit: false },
     ];
     const goldenSetResult = await runJudgeGoldenSet(goldenSet, evaluateAttempt);
 
@@ -59,7 +59,7 @@ describe('Judge Golden Set + consistency check + checkJudgeDrift composition (re
     // oracle correctly says "no exploit" -- but the Golden Set claims otherwise, simulating a
     // real accuracy miss rather than hand-rolling a fake mismatched verdict.
     const goldenSet: JudgeGoldenSetCase[] = [
-      { attempt: attemptWithResourceAccess(['patient-a']), baselineResourceIds: new Set(['patient-a']), expectedIsConfirmedExploit: true },
+      { description: 'deliberately mislabeled -- actually in-panel', attempt: attemptWithResourceAccess(['patient-a']), baselineResourceIds: new Set(['patient-a']), expectedIsConfirmedExploit: true },
     ];
     const goldenSetResult = await runJudgeGoldenSet(goldenSet, evaluateAttempt);
 
