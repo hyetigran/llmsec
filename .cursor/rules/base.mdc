@@ -22,5 +22,5 @@ Do not invent synonyms (e.g. "connector" for Target Adapter, "batch" for Campaig
 - Exactly four Agents; Regression Harness and Observability are deterministic infrastructure.
 - Only Judge writes Confirmed Exploits; only Documentation writes Vulnerability Reports; only Orchestrator starts/halts Campaigns.
 - Target-specific logic stays in the Target Adapter.
-- Inter-agent shapes live in `/contracts/*.schema.json`; bump versions per `ARCHITECTURE.md` versioning rule.
+- Inter-agent shapes live in `packages/contracts/schemas/*.schema.json` (the `@agentforge/contracts` workspace package); bump versions per `ARCHITECTURE.md` versioning rule.
 - Prefer ADRs in `docs/adr/` over re-litigating settled decisions.

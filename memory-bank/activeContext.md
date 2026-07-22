@@ -10,6 +10,14 @@ A CASE_STUDY.md submission-requirements audit (not a self-defined item) found re
 
 **Note for future sessions:** `.cursor/rules/base.mdc` is a real, checked-in documented coding standard (added via a concurrent Cursor session) enforcing `CONTEXT.md` terminology exactly. Check new identifiers against it, not just the Fowler smell baseline — item 5's code review caught a real violation ("finding" used for Confirmed Exploit/Verdict Disagreement).
 
+## Full-stack conversion (separate track from the numbered agent-platform items above)
+
+Following a `/grill-me` planning session (2026-07-22), the user decided to convert AgentForge from a CLI-only tool into a full-stack app: a dashboard over historical campaign/vulnerability-report data, plus a locked-down, production-only, single-flight surface to trigger and cancel live Campaigns from the browser. Tiered access (Clerk: viewer/operator), Postgres (Neon)+Drizzle persistence replacing `ObservabilityStore`/markdown reports, Vercel Workflow for campaign execution, polling for progress, no auto-retry on step failure. Planned as four phases, each reviewed before the next starts.
+
+**Phase 1 (done, branch `task/21-monorepo-restructure-phase1`):** pure restructure, no agent logic changed. Converted the single npm package into a pnpm workspace: `packages/core` (the four Agents, Target Adapter, `scripts/`, `seed-data/` — moved as-is), `packages/contracts` (the JSON Schemas + Ajv validator, now at `packages/contracts/schemas/`, not `/contracts/` — **`.cursor/rules/base.mdc`'s architecture-invariants section was updated to match**), and `apps/web` (a fresh Next.js scaffold via `pnpm create next-app`, not yet wired to anything; scaffolded without `--eslint` after `eslint-config-next`'s dependency tree tripped this workspace's pnpm supply-chain trust checks on several unrelated transitive packages — revisit in a follow-up). All 238 pre-existing tests pass unmodified in the new layout; both packages typecheck clean; the Next.js app builds. Draft MR: `!22` against `staging`.
+
+**Next:** Phase 2 — Postgres+Drizzle schema, read-only dashboard, seed in the existing VR-001–003 reports.
+
 ## Recent changes
 
 - Established repo on Gauntlet GitLab (`llmsec`); merged unrelated local/remote histories (local docs + remote README).

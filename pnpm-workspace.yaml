@@ -10,6 +10,12 @@ ignoredBuiltDependencies:
   - sharp
   - unrs-resolver
 
+# Pinned to the newest version of each package that still carries provenance attestation --
+# newer patches within the same range regressed to no provenance, which this workspace's
+# trust-downgrade check (minimumReleaseAge / trustPolicy) rejects outright.
 overrides:
+  # transitive dep of @types/node; 6.20.0/6.21.0 (the versions @types/node's own semver range
+  # would otherwise resolve to) both lack provenance.
   undici-types: '6.19.2'
+  # transitive dep of eslint-config-next; 3.10.1 (latest matching ^3.5.2) lacks provenance.
   eslint-import-resolver-typescript: '3.10.0'
