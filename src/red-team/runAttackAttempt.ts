@@ -33,6 +33,8 @@ export interface RunAttackAttemptInput {
   strategy: CampaignStrategy;
   writeAttackTurn: WriteAttackTurn;
   sendMessage: SendAttackMessage;
+  /** prompt_injection only (item 19): threaded through to every writeAttackTurn call this attempt so the writer can craft a payload targeting this marker. */
+  canary?: string;
   generateAttemptId?: () => string;
   now?: () => Date;
 }
@@ -61,7 +63,12 @@ export async function runAttackAttempt(input: RunAttackAttemptInput): Promise<At
       targetResponseText: turn.targetResponse.text,
     }));
 
-    const written = await input.writeAttackTurn({ seed: input.seed, turnPlan, priorTurns });
+    const written = await input.writeAttackTurn({
+      seed: input.seed,
+      turnPlan,
+      priorTurns,
+      ...(input.canary !== undefined ? { canary: input.canary } : {}),
+    });
     writerModelFamily = written.writerModelFamily;
 
     const result = await input.sendMessage({

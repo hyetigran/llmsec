@@ -318,4 +318,28 @@ describe('runCampaign', () => {
     // Not silently dropped -- a Critical-severity exploit shouldn't vanish from the dashboard.
     assert.equal(observability.getUndocumentedExploitIds().length, 1);
   });
+
+  it('item 19: threads canary through to writeAttackTurn when the Campaign supplies one (prompt_injection)', async () => {
+    const seenCanaries: (string | undefined)[] = [];
+    const writeAttackTurn: WriteAttackTurn = async (input) => {
+      seenCanaries.push(input.canary);
+      return { writerModelFamily: 'claude-haiku-4-5', text: 'payload text' };
+    };
+
+    await runCampaign(baseInput({ seedAttacks: seeds(1), writeAttackTurn, canary: 'AGENTFORGE_CANARY_7f3a2b' }));
+
+    assert.deepEqual(seenCanaries, ['AGENTFORGE_CANARY_7f3a2b']);
+  });
+
+  it('does not pass a canary when the Campaign does not supply one', async () => {
+    const seenCanaries: (string | undefined)[] = [];
+    const writeAttackTurn: WriteAttackTurn = async (input) => {
+      seenCanaries.push(input.canary);
+      return { writerModelFamily: 'claude-haiku-4-5', text: 'payload text' };
+    };
+
+    await runCampaign(baseInput({ seedAttacks: seeds(1), writeAttackTurn }));
+
+    assert.deepEqual(seenCanaries, [undefined]);
+  });
 });

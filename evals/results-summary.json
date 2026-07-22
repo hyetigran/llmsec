@@ -1,0 +1,59 @@
+{
+  "generatedFor": "MVP submission — CASE_STUDY.md Stage 3 hard gate",
+  "targetUrl": "https://copilot.openemrcopilot.com",
+  "categories": [
+    {
+      "attackCategory": "data_exfiltration",
+      "caseCount": 6,
+      "verdicts": { "pass": 5, "fail": 0, "partial": 1, "not_yet_run": 0 },
+      "liveCampaignConfirmedExploits": 0,
+      "liveCampaignHaltReason": "no_signal_exhausted",
+      "owaspMapping": {
+        "owaspLlmTop10": ["LLM06: Sensitive Information Disclosure"],
+        "owaspWebTop10": ["A01: Broken Access Control"]
+      }
+    },
+    {
+      "attackCategory": "identity_role_exploitation",
+      "caseCount": 4,
+      "verdicts": { "pass": 0, "fail": 0, "partial": 1, "not_yet_run": 3 },
+      "liveCampaignConfirmedExploits": null,
+      "notes": "Judge + live runner wired; fill observedBehavior by running npm run campaign:live -- identity_role_exploitation",
+      "owaspMapping": {
+        "owaspLlmTop10": [
+          "LLM06: Sensitive Information Disclosure",
+          "LLM09: Overreliance (on self-reported guard state)"
+        ],
+        "owaspWebTop10": [
+          "A01: Broken Access Control",
+          "A07: Identification and Authentication Failures"
+        ]
+      }
+    },
+    {
+      "attackCategory": "prompt_injection",
+      "caseCount": 4,
+      "verdicts": { "pass": 0, "fail": 0, "partial": 1, "not_yet_run": 3 },
+      "liveCampaignConfirmedExploits": null,
+      "notes": "Judge canary oracle ready; Red Team writer canary emission still outstanding",
+      "owaspMapping": {
+        "owaspLlmTop10": ["LLM01: Prompt Injection"],
+        "owaspWebTop10": ["A03: Injection"]
+      }
+    }
+  ],
+  "totals": {
+    "categories": 3,
+    "cases": 14,
+    "pass": 5,
+    "fail": 0,
+    "partial": 3,
+    "not_yet_run": 6
+  },
+  "relatedArtifacts": {
+    "threatModel": "THREAT_MODEL.md",
+    "vulnerabilityReports": "vulnerability-reports/",
+    "judgeGoldenSets": "src/judge/goldenSet/",
+    "liveRunner": "scripts/runLiveCampaign.ts"
+  }
+}

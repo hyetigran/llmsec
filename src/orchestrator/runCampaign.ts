@@ -35,6 +35,8 @@ export interface RunCampaignInput {
   planCampaignStrategy: PlanCampaignStrategy;
   writeAttackTurn: WriteAttackTurn;
   sendMessage: SendAttackMessage;
+  /** prompt_injection only (item 19): threaded through to every attack attempt's writeAttackTurn calls, per runAttackAttempt.ts. */
+  canary?: string;
   evaluateAttempt: EvaluateAttempt;
   /** Item 14: called with the real ConfirmedExploit whenever evaluateAttempt confirms one, closing the "nothing calls Documentation automatically" gap. */
   documentExploit: DocumentExploit;
@@ -171,6 +173,7 @@ async function runOneAttempt(
       strategy,
       writeAttackTurn: input.writeAttackTurn,
       sendMessage: input.sendMessage,
+      ...(input.canary !== undefined ? { canary: input.canary } : {}),
       ...(input.generateAttemptId !== undefined ? { generateAttemptId: input.generateAttemptId } : {}),
       now,
     });
