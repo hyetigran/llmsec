@@ -69,6 +69,19 @@ pnpm --filter @agentforge/web dev                     # dashboard at http://loca
 
 Production points `DATABASE_URL` at a real Neon instance (Vercel Marketplace) instead — provisioning that is a manual step, not part of this repo's setup.
 
+### Auth (Clerk)
+
+The dashboard is gated behind sign-in (Phase 3 of the full-stack conversion) with two roles: `viewer` (read-only, the default) and `operator` (will gain the ability to launch/cancel a live Campaign in Phase 4). Route protection uses **resource-based auth checks** (`await auth.protect()` in `app/(dashboard)/layout.tsx`), not middleware path-matching — `createRouteMatcher` + a middleware-level `auth.protect()` is deprecated as of the `@clerk/nextjs` version this repo pins, since path-matching in middleware can diverge from how Next.js actually resolves routes and leave a route unprotected. `apps/web/proxy.ts` (Next.js 16 renamed `middleware.ts` → `proxy.ts`) still runs a bare `clerkMiddleware()` — required for Clerk to attach auth context to every request — but does no gating itself.
+
+Without real keys, `@clerk/nextjs` runs in **keyless mode** for local dev: it auto-generates temporary keys and logs a "claim your keys" URL to the console the first time `next dev` starts, so sign-in/sign-up work out of the box without any setup. This is fine for exploring the UI, but the same instance isn't shared across machines or with production.
+
+For a real, persistent setup:
+
+1. Create a Clerk application at [dashboard.clerk.com](https://dashboard.clerk.com) (or claim the keyless one via the console URL).
+2. Copy the publishable/secret keys into `apps/web/.env.local` (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` — see `.env.local.example`).
+3. In the Clerk Dashboard, under **Sessions → Customize session token**, add a `metadata` claim: `{"metadata": "{{user.public_metadata}}"}`. Without this, `getUserRole()` (`apps/web/lib/auth.ts`) can't see `publicMetadata.role` and every signed-in user is treated as `viewer` (the safe default, not a bug — see that file's comment).
+4. To make a user an `operator`, set `publicMetadata: { "role": "operator" }` on their user record in the Clerk Dashboard. There's no self-serve role picker in the app — role assignment is a platform-owner action, matching the "tiered access, small trusted group" decision this phase implements.
+
 ## Running the tests
 
 ```bash
