@@ -1,3 +1,5 @@
+import type { VulnerabilityReport } from '../documentation/buildVulnerabilityReport.ts';
+
 export interface RecordAttemptInput {
   category: string;
   costUSD: number;
@@ -33,6 +35,31 @@ function emptyEntry(): CategoryEntry {
 /** Minimal in-memory Observability store (item 5) -- no Postgres yet, tracks running per-category state only. */
 export class ObservabilityStore {
   private readonly categories = new Map<string, CategoryEntry>();
+  private readonly vulnerabilityReports: VulnerabilityReport[] = [];
+  private readonly undocumentedExploitIds: string[] = [];
+
+  /** Documentation's real output (item 12/14), recorded once runCampaign actually calls Documentation after a Confirmed Exploit. */
+  recordVulnerabilityReport(report: VulnerabilityReport): void {
+    this.vulnerabilityReports.push(report);
+  }
+
+  getVulnerabilityReports(): readonly VulnerabilityReport[] {
+    return this.vulnerabilityReports;
+  }
+
+  /**
+   * A Judge-confirmed exploit whose Documentation drafting failed (item 14): the exploit itself
+   * still counts (ADR-0002's Judge confirmation and Documentation reporting are separate
+   * concerns), but without this record a Critical-severity exploit could otherwise vanish from
+   * the dashboard entirely with no trace it ever happened.
+   */
+  recordUndocumentedExploit(exploitId: string): void {
+    this.undocumentedExploitIds.push(exploitId);
+  }
+
+  getUndocumentedExploitIds(): readonly string[] {
+    return this.undocumentedExploitIds;
+  }
 
   recordAttempt(input: RecordAttemptInput): void {
     const entry = this.getOrCreate(input.category);
