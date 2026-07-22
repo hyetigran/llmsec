@@ -65,7 +65,7 @@ A small, hand-labeled set of attack/verdict pairs with known-correct answers, re
 _Avoid_: Test suite, eval set (reserve "Judge Golden Set" for this specific drift-detection instrument, distinct from the Target's own eval fixtures)
 
 **Judge Drift**:
-A decline in Judge evaluation quality over time — detected via a falling Judge Golden Set score, a rising same-attack-same-verdict inconsistency rate across repeated runs, or a sustained rise in the Verdict Disagreement rate. Any of the three crossing its threshold halts new Campaigns and flags the Judge for human review before further Confirmed Exploits are trusted.
+A decline in Judge evaluation quality over time. A falling Judge Golden Set score or a rising same-attack-same-verdict inconsistency rate, independently, is genuine evidence of drift and halts new Campaigns pending human review. A sustained rise in the Verdict Disagreement rate alone is not by itself evidence of drift — it first implicates the Target's own guardrail, not the Judge (see Verdict Disagreement) — so on its own it only raises the priority of running the Judge Golden Set sooner; it only corroborates Judge Drift when paired with a falling Golden Set score or a rising inconsistency rate (ADR-0011).
 _Avoid_: Judge failure, degradation (use "Judge Drift" for this specific monitored condition)
 
 **Novelty Floor**:
