@@ -4,6 +4,10 @@ export { FakeCampaignRepository } from './fakeRepository.ts';
 export type {
   CampaignOutcomeRecord,
   CampaignRepository,
+  CampaignRunRecord,
+  CampaignRunStatus,
+  CreateCampaignRunInput,
+  CreateCampaignRunResult,
   VulnerabilityReportRecord,
   VulnerabilityReportSource,
 } from './repository.ts';

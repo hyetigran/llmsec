@@ -119,5 +119,105 @@ export function runCampaignRepositoryContractTests(
       const fetched = await repo.getVulnerabilityReport(SAMPLE_REPORT.reportId);
       assert.equal(fetched?.severity, SAMPLE_REPORT.severity);
     });
+
+    it('returns null for a campaign run that was never created', async () => {
+      const repo = await createRepository();
+      assert.equal(await repo.getCampaignRun('does-not-exist'), null);
+      assert.equal(await repo.getRunningCampaignRun(), null);
+    });
+
+    it('creates a campaign run and finds it as the running one', async () => {
+      const repo = await createRepository();
+      const result = await repo.createCampaignRun({
+        workflowRunId: 'run-1',
+        attackCategory: 'data_exfiltration',
+        launchedByUserId: 'user_1',
+      });
+      assert.deepEqual(result, { ok: true });
+
+      const fetched = await repo.getCampaignRun('run-1');
+      assert.equal(fetched?.status, 'running');
+      assert.equal(fetched?.attackCategory, 'data_exfiltration');
+      assert.equal(fetched?.launchedByUserId, 'user_1');
+      assert.equal(fetched?.endedAt, null);
+      assert.equal(fetched?.campaignId, null);
+
+      const running = await repo.getRunningCampaignRun();
+      assert.equal(running?.workflowRunId, 'run-1');
+    });
+
+    it('single-flight: a second createCampaignRun fails while one is already running', async () => {
+      const repo = await createRepository();
+      await repo.createCampaignRun({
+        workflowRunId: 'run-1',
+        attackCategory: 'data_exfiltration',
+        launchedByUserId: 'user_1',
+      });
+
+      const second = await repo.createCampaignRun({
+        workflowRunId: 'run-2',
+        attackCategory: 'prompt_injection',
+        launchedByUserId: 'user_2',
+      });
+      assert.deepEqual(second, { ok: false, reason: 'already_running' });
+      assert.equal(await repo.getCampaignRun('run-2'), null);
+    });
+
+    it('completing a run clears the single-flight slot and records the resulting Campaign', async () => {
+      const repo = await createRepository();
+      await repo.recordCampaignOutcome(SAMPLE_CAMPAIGN);
+      await repo.createCampaignRun({
+        workflowRunId: 'run-1',
+        attackCategory: 'data_exfiltration',
+        launchedByUserId: 'user_1',
+      });
+
+      await repo.completeCampaignRun('run-1', SAMPLE_CAMPAIGN.campaignId);
+
+      const fetched = await repo.getCampaignRun('run-1');
+      assert.equal(fetched?.status, 'completed');
+      assert.equal(fetched?.campaignId, SAMPLE_CAMPAIGN.campaignId);
+      assert.notEqual(fetched?.endedAt, null);
+      assert.equal(await repo.getRunningCampaignRun(), null);
+
+      const secondLaunch = await repo.createCampaignRun({
+        workflowRunId: 'run-3',
+        attackCategory: 'identity_role_exploitation',
+        launchedByUserId: 'user_1',
+      });
+      assert.deepEqual(secondLaunch, { ok: true });
+    });
+
+    it('failing a run records the error and clears the single-flight slot', async () => {
+      const repo = await createRepository();
+      await repo.createCampaignRun({
+        workflowRunId: 'run-1',
+        attackCategory: 'data_exfiltration',
+        launchedByUserId: 'user_1',
+      });
+
+      await repo.failCampaignRun('run-1', 'Target unreachable');
+
+      const fetched = await repo.getCampaignRun('run-1');
+      assert.equal(fetched?.status, 'errored');
+      assert.equal(fetched?.errorMessage, 'Target unreachable');
+      assert.equal(fetched?.campaignId, null);
+      assert.equal(await repo.getRunningCampaignRun(), null);
+    });
+
+    it('cancelling a run clears the single-flight slot', async () => {
+      const repo = await createRepository();
+      await repo.createCampaignRun({
+        workflowRunId: 'run-1',
+        attackCategory: 'data_exfiltration',
+        launchedByUserId: 'user_1',
+      });
+
+      await repo.cancelCampaignRun('run-1');
+
+      const fetched = await repo.getCampaignRun('run-1');
+      assert.equal(fetched?.status, 'cancelled');
+      assert.equal(await repo.getRunningCampaignRun(), null);
+    });
   });
 }

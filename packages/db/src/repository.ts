@@ -47,12 +47,39 @@ export interface VulnerabilityReportRecord {
   discoveryMethod: string | null;
 }
 
+export type CampaignRunStatus = 'running' | 'completed' | 'errored' | 'cancelled';
+
+/**
+ * One live-Campaign launch (Phase 4: the Vercel Workflow trigger). `workflowRunId` is the
+ * Workflow SDK's own `Run.runId` -- this row's identity is the same as the real-world thing it
+ * tracks, not a separately-generated id.
+ */
+export interface CampaignRunRecord {
+  workflowRunId: string;
+  attackCategory: string;
+  status: CampaignRunStatus;
+  launchedByUserId: string;
+  startedAt: string;
+  endedAt: string | null;
+  errorMessage: string | null;
+  campaignId: string | null;
+}
+
+export interface CreateCampaignRunInput {
+  workflowRunId: string;
+  attackCategory: string;
+  launchedByUserId: string;
+}
+
+/** `'already_running'` is a normal, expected outcome (single-flight), not an exceptional one -- the launch API route turns it into a 409, not a 500. */
+export type CreateCampaignRunResult = { ok: true } | { ok: false; reason: 'already_running' };
+
 /**
  * Read/write seam for Campaign and Vulnerability Report history (Phase 2 of the full-stack
- * conversion). Two implementations: `DrizzlePostgresRepository` (real, packages/db/src/drizzle)
- * and `FakeCampaignRepository` (in-memory, packages/db/src/fake.ts) -- same
- * dependency-injection pattern packages/core already uses for its own collaborator seams
- * (e.g. AnthropicMessagesClient, SendAttackMessage).
+ * conversion), extended in Phase 4 with live-Campaign-run tracking. Two implementations:
+ * `DrizzlePostgresRepository` (real, packages/db/src/drizzle) and `FakeCampaignRepository`
+ * (in-memory, packages/db/src/fake.ts) -- same dependency-injection pattern packages/core
+ * already uses for its own collaborator seams (e.g. AnthropicMessagesClient, SendAttackMessage).
  */
 export interface CampaignRepository {
   recordCampaignOutcome(outcome: CampaignOutcomeRecord): Promise<void>;
@@ -62,4 +89,14 @@ export interface CampaignRepository {
   recordVulnerabilityReport(report: VulnerabilityReportRecord): Promise<void>;
   listVulnerabilityReports(): Promise<VulnerabilityReportRecord[]>;
   getVulnerabilityReport(reportId: string): Promise<VulnerabilityReportRecord | null>;
+
+  /** Fails with `{ ok: false, reason: 'already_running' }` (never throws for this specific,
+   * expected case) if another run is already `'running'` -- the single-flight guarantee. */
+  createCampaignRun(input: CreateCampaignRunInput): Promise<CreateCampaignRunResult>;
+  getCampaignRun(workflowRunId: string): Promise<CampaignRunRecord | null>;
+  /** The single currently-`'running'` run, if any -- at most one can ever exist. */
+  getRunningCampaignRun(): Promise<CampaignRunRecord | null>;
+  completeCampaignRun(workflowRunId: string, campaignId: string): Promise<void>;
+  failCampaignRun(workflowRunId: string, errorMessage: string): Promise<void>;
+  cancelCampaignRun(workflowRunId: string): Promise<void>;
 }

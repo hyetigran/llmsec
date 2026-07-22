@@ -3,6 +3,8 @@ packages:
   - 'packages/*'
 
 allowBuilds:
+  '@swc/core': true
+  cbor-extract: true
   esbuild: true
   sharp: false
 
@@ -19,3 +21,13 @@ overrides:
   undici-types: '6.19.2'
   # transitive dep of eslint-config-next; 3.10.1 (latest matching ^3.5.2) lacks provenance.
   eslint-import-resolver-typescript: '3.10.0'
+  # transitive dep of @workflow/cli (itself pulled in by the `workflow` package); 4.0.3 (the
+  # exact version @workflow/cli's own package.json pins) lacks provenance, 4.0.1 is the newest
+  # 4.x patch that has it.
+  chokidar: '4.0.1'
+  # @workflow/next pins @swc/core at exactly 1.15.3 (its build-time transform's compiler
+  # dependency) across every recent release, which lacks provenance; 1.15.4 is the very next
+  # patch that has it -- smallest possible version delta, to minimize any risk of the SWC
+  # plugin/AST version mismatch this tight pin exists to prevent. Verified the transform still
+  # actually compiles a workflow function with this override before relying on it.
+  '@swc/core': '1.15.4'

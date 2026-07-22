@@ -1,4 +1,5 @@
-import { boolean, integer, jsonb, pgTable, real, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { boolean, integer, jsonb, pgTable, real, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 /**
  * One row per terminal CampaignOutcome (campaign-outcome.v1.schema.json). `recordedAt` is this
@@ -64,3 +65,36 @@ export const vulnerabilityReports = pgTable('vulnerability_reports', {
   discoveryMethod: text('discovery_method'),
   recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * One row per live-Campaign launch (Phase 4: the Vercel Workflow trigger), from the moment an
+ * operator's launch request is accepted through to the run's terminal state. `workflowRunId` is
+ * the Workflow SDK's own run id (`Run.runId`) -- used as this table's primary key rather than a
+ * separate generated id, since it's already a stable, unique identifier for exactly the same
+ * real-world thing this row represents.
+ *
+ * The partial unique index below (on `status`, filtered to `status = 'running'`) enforces
+ * single-flight -- at most one row with `status = 'running'` globally -- atomically at the
+ * database level, not via an application-level check-then-insert that would race under
+ * concurrent launch requests.
+ *
+ * Once the run reaches a terminal state (`completed`), `campaignId` is populated with the real
+ * `CampaignOutcome` this run produced (see `campaigns` table) -- null until then, and permanently
+ * null for `errored`/`cancelled` runs, which never produce a real outcome.
+ */
+export const campaignRuns = pgTable(
+  'campaign_runs',
+  {
+    workflowRunId: text('workflow_run_id').primaryKey(),
+    attackCategory: text('attack_category').notNull(),
+    status: text('status').notNull(), // 'running' | 'completed' | 'errored' | 'cancelled'
+    launchedByUserId: text('launched_by_user_id').notNull(),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    errorMessage: text('error_message'),
+    campaignId: uuid('campaign_id').references(() => campaigns.campaignId),
+  },
+  (table) => [
+    uniqueIndex('campaign_runs_single_flight').on(table.status).where(sql`${table.status} = 'running'`),
+  ],
+);

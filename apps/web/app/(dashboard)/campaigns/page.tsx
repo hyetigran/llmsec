@@ -1,11 +1,13 @@
 import Link from 'next/link';
 import { getCampaignRepository } from '@/lib/db';
+import { getUserRole } from '@/lib/auth';
 import { formatDateTime, haltReasonLabel } from '@/lib/format';
+import { LiveCampaignPanel } from '@/components/LiveCampaignPanel';
 
 export const dynamic = 'force-dynamic';
 
 export default async function CampaignsPage() {
-  const campaigns = await getCampaignRepository().listCampaigns();
+  const [campaigns, role] = await Promise.all([getCampaignRepository().listCampaigns(), getUserRole()]);
   const sorted = [...campaigns].sort((a, b) => b.endedAt.localeCompare(a.endedAt));
 
   return (
@@ -19,6 +21,8 @@ export default async function CampaignsPage() {
           {sorted.length} Campaign{sorted.length === 1 ? '' : 's'} on record.
         </p>
       </div>
+
+      <LiveCampaignPanel canLaunch={role === 'operator'} />
 
       {sorted.length === 0 ? (
         <p className="text-zinc-600 dark:text-zinc-400">
