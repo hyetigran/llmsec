@@ -8,6 +8,13 @@
       "when": 1784738064947,
       "tag": "0000_greedy_ben_grimm",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1784744278810,
+      "tag": "0001_nappy_leopardon",
+      "breakpoints": true
     }
   ]
 }

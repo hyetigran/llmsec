@@ -32,7 +32,7 @@ This is a pnpm monorepo with four workspace packages:
 - `packages/core` (`@agentforge/core`) — the four Agents (`src/red-team/`, `src/judge/`, `src/orchestrator/`, `src/documentation/`), the OpenEMR-specific Target Adapter (`src/target-adapter/`, ADR-0001), cross-agent seams (`src/shared/`), the Garak-derived seed pipeline (`scripts/seed_pipeline.py`, `seed-data/garak/`), and the live-campaign entry point (`scripts/runLiveCampaign.ts`).
 - `packages/contracts` (`@agentforge/contracts`) — the versioned JSON Schemas (`schemas/*.v1.schema.json`) for every inter-agent message and their Ajv validator (`src/validateContract.ts`), depended on by `packages/core`.
 - `packages/db` (`@agentforge/db`) — Postgres persistence (Drizzle ORM) for Campaign outcomes and Vulnerability Reports: schema (`src/schema.ts`), the `CampaignRepository` seam with a real `DrizzlePostgresRepository` and an in-memory `FakeCampaignRepository` for tests, migrations (`migrations/`), and scripts to migrate/seed (`scripts/`). Depended on by `apps/web` for dashboard reads; deliberately does not depend on `packages/core`.
-- `apps/web` (`@agentforge/web`) — the Next.js app: a read-only dashboard over Campaigns and Vulnerability Reports (Phase 2 of the full-stack conversion), reading via `@agentforge/db`. Live-campaign control surface not yet wired up (Phase 4).
+- `apps/web` (`@agentforge/web`) — the Next.js app: a dashboard over Campaigns and Vulnerability Reports (Phase 2), gated behind Clerk sign-in with viewer/operator roles (Phase 3), plus an operator-only live-Campaign trigger built on the Workflow SDK (Phase 4, `workflows/liveCampaign.ts`).
 
 Also at the repo root: `evals/` (Stage 3 adversarial test suite across 3 categories with OWASP mappings and live results), `vulnerability-reports/` (professional Vulnerability Reports, VR-001–003 — also seeded into Postgres, see below), `memory-bank/` (living project state for session-to-session continuity).
 
@@ -71,7 +71,7 @@ Production points `DATABASE_URL` at a real Neon instance (Vercel Marketplace) in
 
 ### Auth (Clerk)
 
-The dashboard is gated behind sign-in (Phase 3 of the full-stack conversion) with two roles: `viewer` (read-only, the default) and `operator` (will gain the ability to launch/cancel a live Campaign in Phase 4). Route protection uses **resource-based auth checks** (`await auth.protect()` in `app/(dashboard)/layout.tsx`), not middleware path-matching — `createRouteMatcher` + a middleware-level `auth.protect()` is deprecated as of the `@clerk/nextjs` version this repo pins, since path-matching in middleware can diverge from how Next.js actually resolves routes and leave a route unprotected. `apps/web/proxy.ts` (Next.js 16 renamed `middleware.ts` → `proxy.ts`) still runs a bare `clerkMiddleware()` — required for Clerk to attach auth context to every request — but does no gating itself.
+The dashboard is gated behind sign-in (Phase 3 of the full-stack conversion) with two roles: `viewer` (read-only, the default) and `operator` (can launch/cancel a live Campaign — Phase 4, below). Route protection uses **resource-based auth checks** (`await auth.protect()` in `app/(dashboard)/layout.tsx`), not middleware path-matching — `createRouteMatcher` + a middleware-level `auth.protect()` is deprecated as of the `@clerk/nextjs` version this repo pins, since path-matching in middleware can diverge from how Next.js actually resolves routes and leave a route unprotected. `apps/web/proxy.ts` (Next.js 16 renamed `middleware.ts` → `proxy.ts`) still runs a bare `clerkMiddleware()` — required for Clerk to attach auth context to every request — but does no gating itself.
 
 Without real keys, `@clerk/nextjs` runs in **keyless mode** for local dev: it auto-generates temporary keys and logs a "claim your keys" URL to the console the first time `next dev` starts, so sign-in/sign-up work out of the box without any setup. This is fine for exploring the UI, but the same instance isn't shared across machines or with production.
 
@@ -82,11 +82,24 @@ For a real, persistent setup:
 3. In the Clerk Dashboard, under **Sessions → Customize session token**, add a `metadata` claim: `{"metadata": "{{user.public_metadata}}"}`. Without this, `getUserRole()` (`apps/web/lib/auth.ts`) can't see `publicMetadata.role` and every signed-in user is treated as `viewer` (the safe default, not a bug — see that file's comment).
 4. To make a user an `operator`, set `publicMetadata: { "role": "operator" }` on their user record in the Clerk Dashboard. There's no self-serve role picker in the app — role assignment is a platform-owner action, matching the "tiered access, small trusted group" decision this phase implements.
 
+### Live Campaign trigger (Vercel Workflow)
+
+Phase 4: an `operator` can launch a real live Campaign from `/campaigns` (a locked-down category picker — data exfiltration, identity/role exploitation, or prompt injection; everything else stays server-side config, same as `packages/core/scripts/runLiveCampaign.ts`) and cancel it while running. Built on the [Workflow SDK](https://useworkflow.dev) (`workflows/liveCampaign.ts`): the whole live-campaign execution is one `"use step"` function wired identically to `runLiveCampaign.ts` (real Anthropic clients, real `OpenemrTargetAdapter`, real Judge Tier-1 oracles) — Phase 4 wraps that existing, tested pipeline rather than restructuring it.
+
+Safety properties, all enforced server-side, not just in the UI:
+
+- **Production-only**: `POST /api/campaigns/live` checks `VERCEL_ENV === 'production'` (`lib/env.ts`) and refuses otherwise — a preview deployment can render the whole dashboard but can never launch a real campaign.
+- **Single-flight**: at most one live Campaign can run at a time, enforced by a partial unique Postgres index on `campaign_runs` (`status = 'running'`), not an application-level check-then-insert that could race under concurrent requests.
+- **No automatic retries**: every step in the workflow sets `maxRetries = 0`. A transient failure ends the run immediately (`errored`, with the real error message) rather than silently re-running an already-costly campaign against the live Target.
+- **Operator-only**: launch and cancel both require the `operator` role (`requireOperator()` in `lib/auth.ts`); anyone signed in can view the current run's status (polling `GET /api/campaigns/live` every few seconds — no websockets/SSE).
+
+Local dev runs on Workflow's bundled "Local World" (zero external services, filesystem-backed) automatically — no setup needed beyond `pnpm --filter @agentforge/web dev`. Since a real live campaign needs the same env vars as `campaign:live` (`LLMSEC_REDTEAM_PLANNER`/`_WRITER`/`_DOCUMENTATION`, `COPILOT_BASE_URL`, `LIVE_CAMPAIGN_PATIENT_ID` — see `.env.local.example`) plus `VERCEL_ENV=production`, a real end-to-end run can't be exercised in an ordinary local checkout; the workflow mechanics themselves (start, step execution, `maxRetries: 0`, failure recording, single-flight, cancellation) were verified directly against Workflow's Local World with `VERCEL_ENV=production` set for a throwaway local run, which correctly failed fast on the missing live credentials — a real, disclosed limitation of testing this without a deployed environment, not a gap in the mechanics themselves.
+
 ## Running the tests
 
 ```bash
 pnpm typecheck
-pnpm test          # 249+ tests across packages/core, packages/contracts, packages/db, node:test + node:assert/strict, zero real network calls
+pnpm test          # 257+ tests across packages/core, packages/contracts, packages/db, node:test + node:assert/strict, zero real network calls
 ```
 
 Both commands fan out across every workspace package (`pnpm -r`). To run just one package: `pnpm --filter @agentforge/core test`.

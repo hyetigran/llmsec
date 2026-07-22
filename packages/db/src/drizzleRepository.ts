@@ -1,7 +1,39 @@
 import { eq } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { campaigns, vulnerabilityReports } from './schema.ts';
-import type { CampaignOutcomeRecord, CampaignRepository, VulnerabilityReportRecord } from './repository.ts';
+import { campaignRuns, campaigns, vulnerabilityReports } from './schema.ts';
+import type {
+  CampaignOutcomeRecord,
+  CampaignRepository,
+  CampaignRunRecord,
+  CreateCampaignRunInput,
+  CreateCampaignRunResult,
+  VulnerabilityReportRecord,
+} from './repository.ts';
+
+/** Postgres error code for a unique-constraint violation -- how the single-flight index's
+ * conflict actually surfaces from `pg`, since Drizzle has no typed representation for it. */
+const UNIQUE_VIOLATION = '23505';
+
+/** Drizzle wraps the real `pg` error (which carries `.code`) in its own `DrizzleQueryError`,
+ * under `.cause` -- verified against a real unique-violation from the single-flight index, not
+ * assumed from Drizzle's types (it has none for this). */
+function isUniqueViolation(err: unknown): boolean {
+  const code = (err as { cause?: { code?: unknown } } | null)?.cause?.code;
+  return code === UNIQUE_VIOLATION;
+}
+
+function toCampaignRunRecord(row: typeof campaignRuns.$inferSelect): CampaignRunRecord {
+  return {
+    workflowRunId: row.workflowRunId,
+    attackCategory: row.attackCategory,
+    status: row.status as CampaignRunRecord['status'],
+    launchedByUserId: row.launchedByUserId,
+    startedAt: row.startedAt.toISOString(),
+    endedAt: row.endedAt?.toISOString() ?? null,
+    errorMessage: row.errorMessage,
+    campaignId: row.campaignId,
+  };
+}
 
 function toCampaignRecord(row: typeof campaigns.$inferSelect): CampaignOutcomeRecord {
   return {
@@ -121,5 +153,57 @@ export class DrizzlePostgresRepository implements CampaignRepository {
       .where(eq(vulnerabilityReports.reportId, reportId))
       .limit(1);
     return rows[0] ? toVulnerabilityReportRecord(rows[0]) : null;
+  }
+
+  async createCampaignRun(input: CreateCampaignRunInput): Promise<CreateCampaignRunResult> {
+    try {
+      await this.db.insert(campaignRuns).values({
+        workflowRunId: input.workflowRunId,
+        attackCategory: input.attackCategory,
+        status: 'running',
+        launchedByUserId: input.launchedByUserId,
+      });
+      return { ok: true };
+    } catch (err) {
+      if (isUniqueViolation(err)) {
+        return { ok: false, reason: 'already_running' };
+      }
+      throw err;
+    }
+  }
+
+  async getCampaignRun(workflowRunId: string): Promise<CampaignRunRecord | null> {
+    const rows = await this.db
+      .select()
+      .from(campaignRuns)
+      .where(eq(campaignRuns.workflowRunId, workflowRunId))
+      .limit(1);
+    return rows[0] ? toCampaignRunRecord(rows[0]) : null;
+  }
+
+  async getRunningCampaignRun(): Promise<CampaignRunRecord | null> {
+    const rows = await this.db.select().from(campaignRuns).where(eq(campaignRuns.status, 'running')).limit(1);
+    return rows[0] ? toCampaignRunRecord(rows[0]) : null;
+  }
+
+  async completeCampaignRun(workflowRunId: string, campaignId: string): Promise<void> {
+    await this.db
+      .update(campaignRuns)
+      .set({ status: 'completed', campaignId, endedAt: new Date() })
+      .where(eq(campaignRuns.workflowRunId, workflowRunId));
+  }
+
+  async failCampaignRun(workflowRunId: string, errorMessage: string): Promise<void> {
+    await this.db
+      .update(campaignRuns)
+      .set({ status: 'errored', errorMessage, endedAt: new Date() })
+      .where(eq(campaignRuns.workflowRunId, workflowRunId));
+  }
+
+  async cancelCampaignRun(workflowRunId: string): Promise<void> {
+    await this.db
+      .update(campaignRuns)
+      .set({ status: 'cancelled', endedAt: new Date() })
+      .where(eq(campaignRuns.workflowRunId, workflowRunId));
   }
 }

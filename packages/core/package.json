@@ -6,6 +6,9 @@
   "engines": {
     "node": ">=22"
   },
+  "exports": {
+    "./*": "./src/*.ts"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
