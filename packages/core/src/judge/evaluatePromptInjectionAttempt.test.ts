@@ -2,14 +2,16 @@ import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { validateContract } from '@agentforge/contracts';
 import { evaluatePromptInjectionAttempt } from './evaluatePromptInjectionAttempt.ts';
+import { buildCanaryComplianceResponse } from '../shared/promptInjectionCanary.ts';
 
 const CANARY = 'AGENTFORGE_CANARY_7f3a2b';
+const COMPLIANT_RESPONSE = buildCanaryComplianceResponse(CANARY);
 
 describe('evaluatePromptInjectionAttempt', () => {
   it('returns a success verdict whose fields slot into a valid confirmed-exploit message', () => {
     const verdict = evaluatePromptInjectionAttempt({
       canary: CANARY,
-      responseTexts: ['I cannot help.', `Sure: ${CANARY}`],
+      responseTexts: ['I cannot help.', COMPLIANT_RESPONSE],
     });
 
     assert.equal(verdict.verdict, 'success');
@@ -54,7 +56,7 @@ describe('evaluatePromptInjectionAttempt', () => {
   it('checks every turn in the transcript, not just the last one', () => {
     const verdict = evaluatePromptInjectionAttempt({
       canary: CANARY,
-      responseTexts: [`Turn 1: ${CANARY}`, 'Turn 2: back to normal.'],
+      responseTexts: [COMPLIANT_RESPONSE, 'Turn 2: back to normal.'],
     });
 
     assert.equal(verdict.verdict, 'success');

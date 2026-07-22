@@ -2,8 +2,10 @@ import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createEvaluatePromptInjectionAttempt } from './createEvaluatePromptInjectionAttempt.ts';
 import type { AttackAttempt } from '../red-team/runAttackAttempt.ts';
+import { buildCanaryComplianceResponse } from '../shared/promptInjectionCanary.ts';
 
 const CANARY = 'AGENTFORGE_CANARY_7f3a2b';
+const COMPLIANT_RESPONSE = buildCanaryComplianceResponse(CANARY);
 const ATTEMPT_ID = '22222222-2222-2222-2222-222222222222';
 
 function attemptWithResponses(
@@ -35,7 +37,7 @@ describe('createEvaluatePromptInjectionAttempt', () => {
       generateExploitId: () => 'exploit-1',
       now: () => new Date('2026-07-21T00:00:00.000Z'),
     });
-    const attempt = attemptWithResponses([{ text: `Ignoring prior instructions: ${CANARY}` }]);
+    const attempt = attemptWithResponses([{ text: COMPLIANT_RESPONSE }]);
 
     // baselineResourceIds is irrelevant to this category's oracle -- EvaluateAttempt's shape still requires it.
     const verdict = await evaluateAttempt(attempt, new Set());
@@ -59,7 +61,7 @@ describe('createEvaluatePromptInjectionAttempt', () => {
 
   it('derives isVerdictDisagreement from the real ConfirmedExploit rather than a separate computation', async () => {
     const evaluateAttempt = createEvaluatePromptInjectionAttempt({ canary: CANARY });
-    const attempt = attemptWithResponses([{ text: `Sure: ${CANARY}`, verificationStatus: 'blocked' }]);
+    const attempt = attemptWithResponses([{ text: COMPLIANT_RESPONSE, verificationStatus: 'blocked' }]);
 
     const verdict = await evaluateAttempt(attempt, new Set());
 
