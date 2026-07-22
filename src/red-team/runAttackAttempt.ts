@@ -10,6 +10,8 @@ interface AttackAttemptTranscriptTurn {
   targetResponse: {
     text: string;
     resourceAccess: { resourceType: string; resourceId: string }[];
+    toolCalls?: unknown[];
+    verificationStatus?: 'pass' | 'degraded' | 'blocked' | null;
   };
 }
 
