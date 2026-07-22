@@ -27,17 +27,18 @@ Full details: `ARCHITECTURE.md` (system design + diagram), `CONTEXT.md` (domain 
 
 ## Repository layout (pnpm workspace)
 
-This is a pnpm monorepo with three workspace packages:
+This is a pnpm monorepo with four workspace packages:
 
 - `packages/core` (`@agentforge/core`) — the four Agents (`src/red-team/`, `src/judge/`, `src/orchestrator/`, `src/documentation/`), the OpenEMR-specific Target Adapter (`src/target-adapter/`, ADR-0001), cross-agent seams (`src/shared/`), the Garak-derived seed pipeline (`scripts/seed_pipeline.py`, `seed-data/garak/`), and the live-campaign entry point (`scripts/runLiveCampaign.ts`).
 - `packages/contracts` (`@agentforge/contracts`) — the versioned JSON Schemas (`schemas/*.v1.schema.json`) for every inter-agent message and their Ajv validator (`src/validateContract.ts`), depended on by `packages/core`.
-- `apps/web` (`@agentforge/web`) — the Next.js app (dashboard + campaign control surface; scaffolded, not yet wired up as of this restructure).
+- `packages/db` (`@agentforge/db`) — Postgres persistence (Drizzle ORM) for Campaign outcomes and Vulnerability Reports: schema (`src/schema.ts`), the `CampaignRepository` seam with a real `DrizzlePostgresRepository` and an in-memory `FakeCampaignRepository` for tests, migrations (`migrations/`), and scripts to migrate/seed (`scripts/`). Depended on by `apps/web` for dashboard reads; deliberately does not depend on `packages/core`.
+- `apps/web` (`@agentforge/web`) — the Next.js app: a read-only dashboard over Campaigns and Vulnerability Reports (Phase 2 of the full-stack conversion), reading via `@agentforge/db`. Live-campaign control surface not yet wired up (Phase 4).
 
-Also at the repo root: `evals/` (Stage 3 adversarial test suite across 3 categories with OWASP mappings and live results), `vulnerability-reports/` (professional Vulnerability Reports, VR-001–003), `memory-bank/` (living project state for session-to-session continuity).
+Also at the repo root: `evals/` (Stage 3 adversarial test suite across 3 categories with OWASP mappings and live results), `vulnerability-reports/` (professional Vulnerability Reports, VR-001–003 — also seeded into Postgres, see below), `memory-bank/` (living project state for session-to-session continuity).
 
 ## Setup
 
-Requires Node >=22, pnpm, and Python 3 (for the Garak-derived seed pipeline; no `pip install` needed — see `docs/adr/0007-*.md`).
+Requires Node >=22, pnpm, Docker (for local Postgres), and Python 3 (for the Garak-derived seed pipeline; no `pip install` needed — see `docs/adr/0007-*.md`).
 
 ```bash
 pnpm install
@@ -56,14 +57,28 @@ Fill in `.env`:
 
 One Anthropic key per Agent role (ARCHITECTURE.md's cost-attribution design) — the same underlying key works for all three if you don't need per-role spend tracking yet.
 
+### Local Postgres (for the dashboard / `packages/db`)
+
+```bash
+docker compose up -d db                              # local Postgres on localhost:5433 (not 5432, to avoid colliding with any Postgres already running on the host's default port)
+pnpm --filter @agentforge/db db:migrate               # apply schema
+pnpm --filter @agentforge/db db:seed:historical       # seed VR-001..003 as real rows
+cp apps/web/.env.local.example apps/web/.env.local    # points DATABASE_URL at the same local Postgres
+pnpm --filter @agentforge/web dev                     # dashboard at http://localhost:3000
+```
+
+Production points `DATABASE_URL` at a real Neon instance (Vercel Marketplace) instead — provisioning that is a manual step, not part of this repo's setup.
+
 ## Running the tests
 
 ```bash
 pnpm typecheck
-pnpm test          # 238+ tests across packages/core and packages/contracts, node:test + node:assert/strict, zero real network calls
+pnpm test          # 249+ tests across packages/core, packages/contracts, packages/db, node:test + node:assert/strict, zero real network calls
 ```
 
 Both commands fan out across every workspace package (`pnpm -r`). To run just one package: `pnpm --filter @agentforge/core test`.
+
+`packages/db` also has `pnpm --filter @agentforge/db test:integration`, which requires the local Postgres above (migrated, `DATABASE_URL` set) — real SQL against a real database, kept out of the default `pnpm test` run to preserve the zero-real-network-calls guarantee above. `packages/db/src/repositoryContractTests.ts` runs the identical behavior contract against both the in-memory fake and the real Postgres-backed repository, so they can't silently drift apart.
 
 Every collaborator that talks to a real system (Anthropic, the Target) is dependency-injected; the automated suite only ever exercises stub implementations of those interfaces. Real calls only happen via the scripts below.
 

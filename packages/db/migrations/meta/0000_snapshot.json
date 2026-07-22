@@ -1,0 +1,259 @@
+{
+  "id": "4acfa3d2-d96b-4a31-8d39-6d8f0a01224d",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.campaigns": {
+      "name": "campaigns",
+      "schema": "",
+      "columns": {
+        "campaign_id": {
+          "name": "campaign_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "attack_category": {
+          "name": "attack_category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "halt_reason": {
+          "name": "halt_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "distinct_strategies_attempted": {
+          "name": "distinct_strategies_attempted",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "min_distinct_strategies_required": {
+          "name": "min_distinct_strategies_required",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "embedding_distance_achieved": {
+          "name": "embedding_distance_achieved",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "novelty_floor_cleared": {
+          "name": "novelty_floor_cleared",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attempts_run": {
+          "name": "attempts_run",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "confirmed_exploit_count": {
+          "name": "confirmed_exploit_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "verdict_disagreement_count": {
+          "name": "verdict_disagreement_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cost_spent": {
+          "name": "cost_spent",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "dollar_ceiling": {
+          "name": "dollar_ceiling",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ended_at": {
+          "name": "ended_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recorded_at": {
+          "name": "recorded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.vulnerability_reports": {
+      "name": "vulnerability_reports",
+      "schema": "",
+      "columns": {
+        "report_id": {
+          "name": "report_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "exploit_id": {
+          "name": "exploit_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "campaign_id": {
+          "name": "campaign_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "attack_category": {
+          "name": "attack_category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "owasp_llm_top10": {
+          "name": "owasp_llm_top10",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "owasp_web_top10": {
+          "name": "owasp_web_top10",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "severity": {
+          "name": "severity",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "severity_floor_applied": {
+          "name": "severity_floor_applied",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "clinical_impact": {
+          "name": "clinical_impact",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reproduction_sequence": {
+          "name": "reproduction_sequence",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "observed_behavior": {
+          "name": "observed_behavior",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expected_behavior": {
+          "name": "expected_behavior",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "leaked_data_excerpt": {
+          "name": "leaked_data_excerpt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "remediation_recommendation": {
+          "name": "remediation_recommendation",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "approval_status": {
+          "name": "approval_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "discovery_method": {
+          "name": "discovery_method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recorded_at": {
+          "name": "recorded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "vulnerability_reports_campaign_id_campaigns_campaign_id_fk": {
+          "name": "vulnerability_reports_campaign_id_campaigns_campaign_id_fk",
+          "tableFrom": "vulnerability_reports",
+          "tableTo": "campaigns",
+          "columnsFrom": [
+            "campaign_id"
+          ],
+          "columnsTo": [
+            "campaign_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}
