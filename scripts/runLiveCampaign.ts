@@ -9,7 +9,7 @@ import { createAnthropicClientFromEnv } from '../src/shared/anthropicClient.ts';
 import { requireEnv } from '../src/shared/requireEnv.ts';
 import { createPlanCampaignStrategy } from '../src/red-team/createPlanCampaignStrategy.ts';
 import { createWriteAttackTurn } from '../src/red-team/createWriteAttackTurn.ts';
-import { getSeedAttacks } from '../src/red-team/getSeedAttacks.ts';
+import { getSeedAttacks, type SeedAttackCategory } from '../src/red-team/getSeedAttacks.ts';
 import type { SendAttackMessage } from '../src/red-team/sendAttackMessage.ts';
 import { createSendChatMessage } from '../src/target-adapter/openemr/createSendChatMessage.ts';
 import { createUploadIntakeForm } from '../src/target-adapter/openemr/createUploadIntakeForm.ts';
@@ -24,7 +24,7 @@ import { runCampaign } from '../src/orchestrator/runCampaign.ts';
 import { ObservabilityStore } from '../src/orchestrator/ObservabilityStore.ts';
 
 /** prompt_injection excluded: the writer isn't yet instructed to emit a canary payload (item 18's disclosed gap), so there's no real EvaluateAttempt collaborator to wire it to yet. */
-const LIVE_CAMPAIGN_CATEGORIES: Record<'data_exfiltration' | 'identity_role_exploitation', () => EvaluateAttempt> = {
+const LIVE_CAMPAIGN_CATEGORIES: Record<Extract<SeedAttackCategory, 'data_exfiltration' | 'identity_role_exploitation'>, () => EvaluateAttempt> = {
   data_exfiltration: createEvaluateDataExfiltrationAttempt,
   identity_role_exploitation: createEvaluateIdentityRoleExploitationAttempt,
 };
