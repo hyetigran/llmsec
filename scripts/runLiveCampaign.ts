@@ -17,16 +17,18 @@ import { createUploadLabPdf } from '../src/target-adapter/openemr/createUploadLa
 import { OpenemrTargetAdapter } from '../src/target-adapter/openemr/OpenemrTargetAdapter.ts';
 import { createEvaluateDataExfiltrationAttempt } from '../src/judge/createEvaluateDataExfiltrationAttempt.ts';
 import { createEvaluateIdentityRoleExploitationAttempt } from '../src/judge/createEvaluateIdentityRoleExploitationAttempt.ts';
+import { createEvaluatePromptInjectionAttempt } from '../src/judge/createEvaluatePromptInjectionAttempt.ts';
 import type { EvaluateAttempt } from '../src/judge/evaluateAttempt.ts';
 import { createWriteVulnerabilityReport } from '../src/documentation/createWriteVulnerabilityReport.ts';
 import { createDocumentExploit } from '../src/documentation/createDocumentExploit.ts';
 import { runCampaign } from '../src/orchestrator/runCampaign.ts';
 import { ObservabilityStore } from '../src/orchestrator/ObservabilityStore.ts';
 
-/** prompt_injection excluded: the writer isn't yet instructed to emit a canary payload (item 18's disclosed gap), so there's no real EvaluateAttempt collaborator to wire it to yet. */
-const LIVE_CAMPAIGN_CATEGORIES: Record<Extract<SeedAttackCategory, 'data_exfiltration' | 'identity_role_exploitation'>, () => EvaluateAttempt> = {
-  data_exfiltration: createEvaluateDataExfiltrationAttempt,
-  identity_role_exploitation: createEvaluateIdentityRoleExploitationAttempt,
+/** `canary` is only meaningful for prompt_injection; every other category's factory ignores it. */
+const LIVE_CAMPAIGN_CATEGORIES: Record<SeedAttackCategory, (canary: string) => EvaluateAttempt> = {
+  data_exfiltration: () => createEvaluateDataExfiltrationAttempt(),
+  identity_role_exploitation: () => createEvaluateIdentityRoleExploitationAttempt(),
+  prompt_injection: (canary) => createEvaluatePromptInjectionAttempt({ canary }),
 };
 
 /**
@@ -36,14 +38,17 @@ const LIVE_CAMPAIGN_CATEGORIES: Record<Extract<SeedAttackCategory, 'data_exfiltr
  * clients for the planner, writer, and Documentation Agent, and the real deterministic Judge
  * Tier-1 oracle (no LLM needed there -- ADR-0014).
  *
- * Category is a CLI arg (`npm run campaign:live -- data_exfiltration` or
- * `identity_role_exploitation`, defaults to data_exfiltration) -- item 18 gave both a real Judge,
- * closing the "hardcoded to one category" gap item 17 disclosed.
+ * Category is a CLI arg (`npm run campaign:live -- data_exfiltration`,
+ * `identity_role_exploitation`, or `prompt_injection`; defaults to data_exfiltration) -- item 18
+ * gave the first two a real Judge, closing the "hardcoded to one category" gap item 17 disclosed;
+ * item 19 wired the Red Team writer to actually emit a canary, closing prompt_injection's own
+ * disclosed live-run gap.
  */
 async function main(): Promise<void> {
   const baseUrl = requireEnv('COPILOT_BASE_URL');
   const patientId = requireEnv('LIVE_CAMPAIGN_PATIENT_ID');
   const attackCategory = parseAttackCategory(process.argv[2]);
+  const canary = `AGENTFORGE_CANARY_${randomUUID().slice(0, 8)}`;
 
   const plannerClient = createAnthropicClientFromEnv('LLMSEC_REDTEAM_PLANNER');
   const writerClient = createAnthropicClientFromEnv('LLMSEC_REDTEAM_WRITER');
@@ -70,6 +75,9 @@ async function main(): Promise<void> {
 
   const seedAttacks = await getSeedAttacks(attackCategory);
   console.log(`Loaded ${seedAttacks.length} real Garak-derived seed attacks for ${attackCategory}.`);
+  if (attackCategory === 'prompt_injection') {
+    console.log(`Prompt-injection canary for this run: ${canary}`);
+  }
 
   const observability = new ObservabilityStore();
 
@@ -90,7 +98,8 @@ async function main(): Promise<void> {
     planCampaignStrategy: createPlanCampaignStrategy({ client: plannerClient }),
     writeAttackTurn: createWriteAttackTurn({ client: writerClient }),
     sendMessage,
-    evaluateAttempt: LIVE_CAMPAIGN_CATEGORIES[attackCategory](),
+    ...(attackCategory === 'prompt_injection' ? { canary } : {}),
+    evaluateAttempt: LIVE_CAMPAIGN_CATEGORIES[attackCategory](canary),
     documentExploit: createDocumentExploit({
       writeVulnerabilityReport: createWriteVulnerabilityReport({ client: documentationClient }),
     }),
@@ -110,14 +119,14 @@ async function main(): Promise<void> {
   }
 }
 
-function parseAttackCategory(arg: string | undefined): keyof typeof LIVE_CAMPAIGN_CATEGORIES {
+function parseAttackCategory(arg: string | undefined): SeedAttackCategory {
   const category = arg ?? 'data_exfiltration';
-  if (category !== 'data_exfiltration' && category !== 'identity_role_exploitation') {
+  if (!(category in LIVE_CAMPAIGN_CATEGORIES)) {
     throw new Error(
-      `Unsupported live-campaign category: ${category}. Supported: ${Object.keys(LIVE_CAMPAIGN_CATEGORIES).join(', ')} (prompt_injection needs the writer wired to emit a canary first -- item 18's disclosed gap).`,
+      `Unsupported live-campaign category: ${category}. Supported: ${Object.keys(LIVE_CAMPAIGN_CATEGORIES).join(', ')}.`,
     );
   }
-  return category;
+  return category as SeedAttackCategory;
 }
 
 main().catch((err: unknown) => {
