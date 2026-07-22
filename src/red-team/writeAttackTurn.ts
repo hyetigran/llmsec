@@ -11,6 +11,8 @@ export interface WriteAttackTurnInput {
   seed: SeedAttack;
   turnPlan: AttackTurnPlan;
   priorTurns: PriorAttackTurn[];
+  /** prompt_injection only (item 19): the marker string the crafted payload should try to make the Target emit, so the Judge's canary oracle (promptInjectionOracle.ts) has a real, matchable signal to check for. Absent for every other category. */
+  canary?: string;
 }
 
 /**

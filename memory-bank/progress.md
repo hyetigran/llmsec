@@ -52,9 +52,10 @@
 - [ ] Observability Layer (logs/metrics/coverage/cost)
 - [ ] An actual scheduler/cron/Orchestrator hook that calls `checkGoldenSetSchedule`/`runJudgeGoldenSet`/`checkVerdictConsistency` during a real Campaign run — item 16 built the dataset and the "is it due" decision, but nothing outside tests invokes any of it yet
 - [ ] Severity Floor + Critical approval UI/path
-- [ ] Eval fixtures under `./evals/` with OWASP mapping fields (CASE_STUDY.md submission requirement: a working test suite with results across at least 3 attack categories)
-- [ ] At least 3 real Vulnerability Reports (CASE_STUDY.md submission requirement) — blocked on a live Campaign actually confirming an exploit; item 17's first live run found none
-- [ ] First live Campaign against synthetic Target env
+- [x] Eval fixtures under `./evals/` with OWASP mapping fields (CASE_STUDY.md Stage 3 hard gate) — 14 cases across `data_exfiltration` / `identity_role_exploitation` / `prompt_injection`, plus `results-summary.json`; live observed results recorded for data_exfiltration
+- [x] At least 3 Vulnerability Reports (`vulnerability-reports/VR-001`–`VR-003`) — code-confirmed structural findings in Documentation-shaped format; honest that live Campaign has not yet produced Judge-Confirmed Exploits
+- [x] First live Campaign against deployed Target (item 17) — 0 Confirmed Exploits, `no_signal_exhausted`
+- [ ] Demo video (3–5 min) — shot list in `DEMO_VIDEO.md`; recording still required for submission
 
 ## Current status
 

@@ -23,7 +23,7 @@ Orchestrator → Campaign assignment → Red Team → Target Adapter → Target
 | **Orchestrator** | Prioritizes coverage, enforces cost/novelty gates, starts/halts Campaigns | Deterministic scoring + infrequent LLM tie-break |
 | **Documentation** | Converts a Confirmed Exploit into a structured Vulnerability Report | `claude-opus-4-8` |
 
-Full details: `ARCHITECTURE.md` (system design + diagram), `CONTEXT.md` (domain vocabulary), `THREAT_MODEL.md` (attack surface), `COST_ANALYSIS.md`, `docs/adr/` (16 Architecture Decision Records), `contracts/` (versioned JSON Schemas for every inter-agent message).
+Full details: `ARCHITECTURE.md` (system design + diagram), `CONTEXT.md` (domain vocabulary), `THREAT_MODEL.md` (attack surface), `COST_ANALYSIS.md`, `docs/adr/` (Architecture Decision Records), `contracts/` (versioned JSON Schemas for every inter-agent message), `evals/` (Stage 3 attack suite + results), `vulnerability-reports/` (VR-001–003), `DEMO_VIDEO.md` (submission recording checklist).
 
 ## Setup
 
@@ -82,4 +82,6 @@ A `200` with chart data means the ID is authorized; a `403` with `"code":"schedu
 - `src/contracts/` + `contracts/*.schema.json` — inter-agent message contracts and their Ajv validator
 - `src/shared/` — cross-agent seams (the Anthropic client factory, env-var helpers)
 - `scripts/` — real, non-test entry points (seed pipeline, live campaign runner)
+- `evals/` — Stage 3 adversarial test suite across 3 categories with OWASP mappings and live results
+- `vulnerability-reports/` — professional Vulnerability Reports (VR-001–003)
 - `memory-bank/` — living project state (`activeContext.md`, `progress.md`) for session-to-session continuity

@@ -2,7 +2,16 @@
 
 ## Actual Dev Spend
 
-Not yet available — this is an architecture-phase document; no implementation has run yet, so there is no real usage data to report. This section will be filled in with actual logged spend (from the Observability Layer's per-Agent cost tracking) once the platform runs its first Campaigns, rather than estimated retroactively.
+**Partial — first live Campaign has run, but per-Agent token metering is not yet wired.**
+
+| Item | Status |
+|---|---|
+| First live Campaign (`data_exfiltration`, 6 Garak seeds, deployed Target) | Completed via `scripts/runLiveCampaign.ts` — 0 Confirmed Exploits, halt `no_signal_exhausted` |
+| Planner / writer / Documentation Anthropic calls | Real API traffic incurred on that run; exact `$` not logged yet (`runCampaign`'s `costPerAttemptUSD` is still a caller-supplied estimate, not `usage.input_tokens`/`output_tokens`) |
+| Judge Tier-1 (data_exfiltration / identity_role) | $0 by design (deterministic oracle, ADR-0014) |
+| Automated test suite | $0 — all Anthropic/Target collaborators stubbed |
+
+Until Observability records real token usage, treat Anthropic console invoices for the `LLMSEC_*` keys as the source of truth for actuals, and the projections below as the scaling model.
 
 ## Methodology
 

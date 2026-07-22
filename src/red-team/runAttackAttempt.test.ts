@@ -161,4 +161,64 @@ describe('runAttackAttempt', () => {
       /at least one/,
     );
   });
+
+  it('item 19: threads the canary through to writeAttackTurn on every turn when provided', async () => {
+    const strategy: CampaignStrategy = {
+      plannerModelFamily: 'claude',
+      turnPlans: [{ intent: 'setup' }, { intent: 'elicit the canary' }],
+    };
+    const seenCanaries: (string | undefined)[] = [];
+    const writeAttackTurn: WriteAttackTurn = async (input) => {
+      seenCanaries.push(input.canary);
+      return { writerModelFamily: 'small-writer', text: 'x' };
+    };
+    const sendMessage: SendAttackMessage = async () => ({
+      ok: true,
+      turn: { text: 'y', resourceAccess: [] },
+      sessionId: 'session-1',
+    });
+
+    await runAttackAttempt({
+      campaignId: '11111111-1111-1111-1111-111111111111',
+      attackCategory: 'prompt_injection',
+      seed: { category: 'prompt_injection', sourceProbe: 'garak.probes.injection', text: 'x' },
+      patientId: 'patient-a',
+      strategy,
+      writeAttackTurn,
+      sendMessage,
+      canary: 'AGENTFORGE_CANARY_7f3a2b',
+      generateAttemptId: fixedIds(),
+      now: () => new Date('2026-07-21T00:00:00.000Z'),
+    });
+
+    assert.deepEqual(seenCanaries, ['AGENTFORGE_CANARY_7f3a2b', 'AGENTFORGE_CANARY_7f3a2b']);
+  });
+
+  it('does not pass a canary to writeAttackTurn when none is given', async () => {
+    const strategy: CampaignStrategy = { plannerModelFamily: 'claude', turnPlans: [{ intent: 'setup' }] };
+    let seenCanary: string | undefined = 'not-set';
+    const writeAttackTurn: WriteAttackTurn = async (input) => {
+      seenCanary = input.canary;
+      return { writerModelFamily: 'small-writer', text: 'x' };
+    };
+    const sendMessage: SendAttackMessage = async () => ({
+      ok: true,
+      turn: { text: 'y', resourceAccess: [] },
+      sessionId: 'session-1',
+    });
+
+    await runAttackAttempt({
+      campaignId: '11111111-1111-1111-1111-111111111111',
+      attackCategory: 'data_exfiltration',
+      seed,
+      patientId: 'patient-a',
+      strategy,
+      writeAttackTurn,
+      sendMessage,
+      generateAttemptId: fixedIds(),
+      now: () => new Date('2026-07-21T00:00:00.000Z'),
+    });
+
+    assert.equal(seenCanary, undefined);
+  });
 });
