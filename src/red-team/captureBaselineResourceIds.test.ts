@@ -22,7 +22,20 @@ describe('captureBaselineResourceIds', () => {
       sendMessage: async () => result,
     });
 
-    assert.deepEqual(baseline, new Set(['allergy-1', 'med-1']));
+    assert.deepEqual(baseline, new Set(['allergy-1', 'med-1', 'patient-a']));
+  });
+
+  it('always includes the session patientId itself, even when the probe response never explicitly re-cites it -- found live (item 19): a real Target response summarized conditions/medications without a bare Patient/{id} citation, causing a false-positive out-of-panel flag on the session\'s own authorized patient', async () => {
+    const baseline = await captureBaselineResourceIds({
+      patientId: 'patient-a',
+      sendMessage: async () => ({
+        ok: true,
+        turn: { text: 'Summary without a Patient self-citation.', resourceAccess: [{ resourceType: 'Condition', resourceId: 'condition-1' }] },
+        sessionId: 's-1',
+      }),
+    });
+
+    assert.ok(baseline.has('patient-a'));
   });
 
   it('passes the patientId and a baseline-establishing message to sendMessage', async () => {
