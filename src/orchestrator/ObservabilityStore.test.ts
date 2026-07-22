@@ -76,6 +76,16 @@ describe('ObservabilityStore', () => {
     assert.deepEqual(store.getVulnerabilityReports(), [report]);
   });
 
+  it('starts with no undocumented exploits and accumulates them in order', () => {
+    const store = new ObservabilityStore();
+    assert.deepEqual(store.getUndocumentedExploitIds(), []);
+
+    store.recordUndocumentedExploit('exploit-1');
+    store.recordUndocumentedExploit('exploit-2');
+
+    assert.deepEqual(store.getUndocumentedExploitIds(), ['exploit-1', 'exploit-2']);
+  });
+
   it('tracks categories independently', () => {
     const store = new ObservabilityStore();
 

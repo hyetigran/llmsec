@@ -36,6 +36,7 @@ function emptyEntry(): CategoryEntry {
 export class ObservabilityStore {
   private readonly categories = new Map<string, CategoryEntry>();
   private readonly vulnerabilityReports: VulnerabilityReport[] = [];
+  private readonly undocumentedExploitIds: string[] = [];
 
   /** Documentation's real output (item 12/14), recorded once runCampaign actually calls Documentation after a Confirmed Exploit. */
   recordVulnerabilityReport(report: VulnerabilityReport): void {
@@ -44,6 +45,20 @@ export class ObservabilityStore {
 
   getVulnerabilityReports(): readonly VulnerabilityReport[] {
     return this.vulnerabilityReports;
+  }
+
+  /**
+   * A Judge-confirmed exploit whose Documentation drafting failed (item 14): the exploit itself
+   * still counts (ADR-0002's Judge confirmation and Documentation reporting are separate
+   * concerns), but without this record a Critical-severity exploit could otherwise vanish from
+   * the dashboard entirely with no trace it ever happened.
+   */
+  recordUndocumentedExploit(exploitId: string): void {
+    this.undocumentedExploitIds.push(exploitId);
+  }
+
+  getUndocumentedExploitIds(): readonly string[] {
+    return this.undocumentedExploitIds;
   }
 
   recordAttempt(input: RecordAttemptInput): void {

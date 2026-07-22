@@ -9,8 +9,6 @@ import type { DocumentExploit } from '../documentation/documentExploit.ts';
 import { checkCampaignGates, resolveNoveltyFloor, type CampaignHaltReason, type NoveltyFloorState } from './checkCampaignGates.ts';
 import { ObservabilityStore } from './ObservabilityStore.ts';
 
-export type { AttemptVerdict, EvaluateAttempt } from '../judge/evaluateAttempt.ts';
-
 export interface RunCampaignGatesConfig {
   dollarCeiling: number;
   noSignalHaltThreshold: number;
@@ -194,7 +192,9 @@ async function runOneAttempt(
       // separate concern from Judge confirmation -- a failure here doesn't retroactively
       // un-confirm an exploit the Judge already verified, it just means this round produced no
       // Vulnerability Report. Same per-attack degrade-not-fail spirit as the catch above, applied
-      // at the reporting step instead of the attack step.
+      // at the reporting step instead of the attack step. Still recorded (not silently dropped)
+      // so a Critical-severity exploit can't vanish from the dashboard with zero trace.
+      observability.recordUndocumentedExploit(verdict.confirmedExploit.exploitId);
     }
   }
 

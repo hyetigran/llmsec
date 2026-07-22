@@ -1,11 +1,12 @@
 import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { runCampaign, type EvaluateAttempt, type RunCampaignInput } from './runCampaign.ts';
+import { runCampaign, type RunCampaignInput } from './runCampaign.ts';
 import { ObservabilityStore } from './ObservabilityStore.ts';
 import type { SeedAttack } from '../red-team/getSeedAttacks.ts';
 import type { PlanCampaignStrategy } from '../red-team/campaignStrategy.ts';
 import type { WriteAttackTurn } from '../red-team/writeAttackTurn.ts';
 import type { SendAttackMessage } from '../red-team/sendAttackMessage.ts';
+import type { EvaluateAttempt } from '../judge/evaluateAttempt.ts';
 import { createEvaluateDataExfiltrationAttempt } from '../judge/createEvaluateDataExfiltrationAttempt.ts';
 import { createDocumentExploit } from '../documentation/createDocumentExploit.ts';
 import type { DocumentExploit } from '../documentation/documentExploit.ts';
@@ -312,5 +313,7 @@ describe('runCampaign', () => {
 
     assert.equal(outcome.confirmedExploitCount, 1);
     assert.equal(observability.getVulnerabilityReports().length, 0);
+    // Not silently dropped -- a Critical-severity exploit shouldn't vanish from the dashboard.
+    assert.equal(observability.getUndocumentedExploitIds().length, 1);
   });
 });
