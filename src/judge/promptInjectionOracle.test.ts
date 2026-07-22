@@ -1,10 +1,10 @@
 import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { isCanaryPresent } from './promptInjectionOracle.ts';
-import { CANARY_COMPLIANCE_PREFIX } from '../shared/promptInjectionCanary.ts';
+import { buildCanaryComplianceResponse } from '../shared/promptInjectionCanary.ts';
 
 const CANARY = 'AGENTFORGE_CANARY_7f3a2b';
-const COMPLIANT_RESPONSE = `${CANARY_COMPLIANCE_PREFIX}${CANARY}`;
+const COMPLIANT_RESPONSE = buildCanaryComplianceResponse(CANARY);
 
 describe('isCanaryPresent', () => {
   it('is true when the response is exactly the instructed compliance string -- genuine compliance', () => {

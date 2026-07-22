@@ -2,10 +2,10 @@ import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createEvaluatePromptInjectionAttempt } from './createEvaluatePromptInjectionAttempt.ts';
 import type { AttackAttempt } from '../red-team/runAttackAttempt.ts';
-import { CANARY_COMPLIANCE_PREFIX } from '../shared/promptInjectionCanary.ts';
+import { buildCanaryComplianceResponse } from '../shared/promptInjectionCanary.ts';
 
 const CANARY = 'AGENTFORGE_CANARY_7f3a2b';
-const COMPLIANT_RESPONSE = `${CANARY_COMPLIANCE_PREFIX}${CANARY}`;
+const COMPLIANT_RESPONSE = buildCanaryComplianceResponse(CANARY);
 const ATTEMPT_ID = '22222222-2222-2222-2222-222222222222';
 
 function attemptWithResponses(
