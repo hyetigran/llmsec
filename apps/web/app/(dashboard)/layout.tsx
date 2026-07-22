@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import { UserButton } from '@clerk/nextjs';
 import { auth } from '@clerk/nextjs/server';
-import { getUserRole } from '@/lib/auth';
+import { getUserRole, type UserRole } from '@/lib/auth';
 
-const ROLE_LABELS: Record<'viewer' | 'operator', string> = {
+const ROLE_LABELS: Record<UserRole, string> = {
   viewer: 'Viewer',
   operator: 'Operator',
 };
@@ -13,7 +13,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // guidance) -- redirects to the configured sign-in URL for a signed-out request. Every page
   // under this layout (the whole dashboard) is protected by this one call.
   await auth.protect();
-  const role = await getUserRole();
+  // getUserRole() can only return null for a signed-out user, which auth.protect() above already
+  // ruled out -- non-null by construction here, not defensively re-checked.
+  const role = (await getUserRole())!;
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
@@ -22,11 +24,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
           AgentForge
         </Link>
         <div className="flex items-center gap-3">
-          {role !== null && (
-            <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-              {ROLE_LABELS[role]}
-            </span>
-          )}
+          <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+            {ROLE_LABELS[role]}
+          </span>
           <UserButton />
         </div>
       </header>
