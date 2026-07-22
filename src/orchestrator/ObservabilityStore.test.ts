@@ -50,6 +50,32 @@ describe('ObservabilityStore', () => {
     assert.equal(store.getObservedState('prompt_injection').embeddingDistanceAchieved, 0.6);
   });
 
+  it('starts with no recorded Vulnerability Reports and accumulates them in order', () => {
+    const store = new ObservabilityStore();
+    assert.deepEqual(store.getVulnerabilityReports(), []);
+
+    const report = {
+      contractVersion: '1.0.0' as const,
+      reportId: 'report-1',
+      exploitId: 'exploit-1',
+      attackCategory: 'data_exfiltration',
+      owaspMapping: { owaspLlmTop10: ['LLM06: Sensitive Information Disclosure'], owaspWebTop10: ['A01: Broken Access Control'] },
+      severity: 'critical' as const,
+      severityFloorApplied: true,
+      clinicalImpact: 'x',
+      reproductionSequence: ['x'],
+      observedBehavior: 'x',
+      expectedBehavior: 'x',
+      leakedDataExcerpt: 'Patient/patient-out-of-panel',
+      remediationRecommendation: 'x',
+      approvalStatus: 'pending_human_approval' as const,
+      createdAt: '2026-07-21T00:00:00.000Z',
+    };
+
+    store.recordVulnerabilityReport(report);
+    assert.deepEqual(store.getVulnerabilityReports(), [report]);
+  });
+
   it('tracks categories independently', () => {
     const store = new ObservabilityStore();
 

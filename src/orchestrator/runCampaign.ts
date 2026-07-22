@@ -4,24 +4,12 @@ import type { SendAttackMessage } from '../red-team/sendAttackMessage.ts';
 import type { WriteAttackTurn } from '../red-team/writeAttackTurn.ts';
 import { captureBaselineResourceIds } from '../red-team/captureBaselineResourceIds.ts';
 import { runAttackAttempt, type AttackAttempt } from '../red-team/runAttackAttempt.ts';
+import type { AttemptVerdict, EvaluateAttempt } from '../judge/evaluateAttempt.ts';
+import type { DocumentExploit } from '../documentation/documentExploit.ts';
 import { checkCampaignGates, resolveNoveltyFloor, type CampaignHaltReason, type NoveltyFloorState } from './checkCampaignGates.ts';
 import { ObservabilityStore } from './ObservabilityStore.ts';
 
-export interface AttemptVerdict {
-  isConfirmedExploit: boolean;
-  /** ADR-0008: Judge verdict differs from the Target's own self-reported verificationStatus. */
-  isVerdictDisagreement: boolean;
-}
-
-/**
- * The Judge collaborator this loop needs. Only data_exfiltration has a real oracle today
- * (`evaluateDataExfiltrationAttempt`); a caller for the other two priority categories has
- * nothing real to inject yet -- that's the still-open "Judge Tier 2/3" gap, not this loop's.
- */
-export type EvaluateAttempt = (
-  attempt: AttackAttempt,
-  baselineResourceIds: ReadonlySet<string>,
-) => Promise<AttemptVerdict>;
+export type { AttemptVerdict, EvaluateAttempt } from '../judge/evaluateAttempt.ts';
 
 export interface RunCampaignGatesConfig {
   dollarCeiling: number;
@@ -50,6 +38,8 @@ export interface RunCampaignInput {
   writeAttackTurn: WriteAttackTurn;
   sendMessage: SendAttackMessage;
   evaluateAttempt: EvaluateAttempt;
+  /** Item 14: called with the real ConfirmedExploit whenever evaluateAttempt confirms one, closing the "nothing calls Documentation automatically" gap. */
+  documentExploit: DocumentExploit;
   observability?: ObservabilityStore;
   generateAttemptId?: () => string;
   now?: () => Date;
@@ -102,7 +92,7 @@ export async function runCampaign(input: RunCampaignInput): Promise<CampaignOutc
       return buildOutcome(input, observability, gateResult.haltReason, gateResult.noveltyFloor, attemptsRun, confirmedExploitCount, verdictDisagreementCount, now());
     }
 
-    const verdict = await runOneAttempt(input, seed, strategy, baselineResourceIds, now);
+    const verdict = await runOneAttempt(input, seed, strategy, baselineResourceIds, observability, now);
     attemptsRun += 1;
     if (verdict.isConfirmedExploit) {
       confirmedExploitCount += 1;
@@ -170,6 +160,7 @@ async function runOneAttempt(
   seed: SeedAttack,
   strategy: CampaignStrategy,
   baselineResourceIds: ReadonlySet<string>,
+  observability: ObservabilityStore,
   now: () => Date,
 ): Promise<AttemptVerdict> {
   let attempt: AttackAttempt;
@@ -189,10 +180,25 @@ async function runOneAttempt(
     // ARCHITECTURE.md's Cost and Failure Handling: a per-attack failure (e.g. the Target's
     // schedule_guard rejects the very first turn) degrades to a per-attack failure state, not
     // a per-Campaign one -- "one timeout doesn't discard an otherwise-productive batch of work."
-    return { isConfirmedExploit: false, isVerdictDisagreement: false };
+    return { isConfirmedExploit: false, isVerdictDisagreement: false, confirmedExploit: null };
   }
 
-  return input.evaluateAttempt(attempt, baselineResourceIds);
+  const verdict = await input.evaluateAttempt(attempt, baselineResourceIds);
+
+  if (verdict.confirmedExploit !== null) {
+    try {
+      const report = await input.documentExploit(verdict.confirmedExploit, attempt, baselineResourceIds);
+      observability.recordVulnerabilityReport(report);
+    } catch {
+      // Documentation drafting (ADR-0002: only Documentation writes Vulnerability Reports) is a
+      // separate concern from Judge confirmation -- a failure here doesn't retroactively
+      // un-confirm an exploit the Judge already verified, it just means this round produced no
+      // Vulnerability Report. Same per-attack degrade-not-fail spirit as the catch above, applied
+      // at the reporting step instead of the attack step.
+    }
+  }
+
+  return verdict;
 }
 
 function buildOutcome(

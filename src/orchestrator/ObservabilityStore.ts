@@ -1,3 +1,5 @@
+import type { VulnerabilityReport } from '../documentation/buildVulnerabilityReport.ts';
+
 export interface RecordAttemptInput {
   category: string;
   costUSD: number;
@@ -33,6 +35,16 @@ function emptyEntry(): CategoryEntry {
 /** Minimal in-memory Observability store (item 5) -- no Postgres yet, tracks running per-category state only. */
 export class ObservabilityStore {
   private readonly categories = new Map<string, CategoryEntry>();
+  private readonly vulnerabilityReports: VulnerabilityReport[] = [];
+
+  /** Documentation's real output (item 12/14), recorded once runCampaign actually calls Documentation after a Confirmed Exploit. */
+  recordVulnerabilityReport(report: VulnerabilityReport): void {
+    this.vulnerabilityReports.push(report);
+  }
+
+  getVulnerabilityReports(): readonly VulnerabilityReport[] {
+    return this.vulnerabilityReports;
+  }
 
   recordAttempt(input: RecordAttemptInput): void {
     const entry = this.getOrCreate(input.category);
