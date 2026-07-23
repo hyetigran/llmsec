@@ -43,9 +43,10 @@ Requires Node >=22, pnpm, Docker (for local Postgres), and Python 3 (for the Gar
 ```bash
 pnpm install
 cp .env.example .env
+ln -sfn ../../.env apps/web/.env.local   # Next.js only loads .env* from the app dir
 ```
 
-Fill in `.env`:
+One root `.env` covers CLI scripts (`campaign:live`), `packages/db`, and `apps/web`. Fill in:
 
 | Var | Purpose |
 |---|---|
@@ -54,6 +55,8 @@ Fill in `.env`:
 | `LLMSEC_DOCUMENTATION` | Real Anthropic API key for the Documentation Agent (`claude-opus-4-8`) |
 | `COPILOT_BASE_URL` | Deployed Co-Pilot sidecar URL (defaults to the live deployment above) |
 | `LIVE_CAMPAIGN_PATIENT_ID` | A demo patient ID authorized by the deployed sidecar's `scheduleGuard` allowlist (see below) |
+| `DATABASE_URL` | Postgres URL (local docker default in `.env.example`; Neon in production) |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` / `CLERK_SECRET_KEY` | Clerk auth (optional locally — keyless mode works without them) |
 
 One Anthropic key per Agent role (ARCHITECTURE.md's cost-attribution design) — the same underlying key works for all three if you don't need per-role spend tracking yet.
 
@@ -61,9 +64,8 @@ One Anthropic key per Agent role (ARCHITECTURE.md's cost-attribution design) —
 
 ```bash
 docker compose up -d db                              # local Postgres on localhost:5433 (not 5432, to avoid colliding with any Postgres already running on the host's default port)
-pnpm --filter @agentforge/db db:migrate               # apply schema
+pnpm --filter @agentforge/db db:migrate               # apply schema (reads root .env)
 pnpm --filter @agentforge/db db:seed:historical       # seed VR-001..003 as real rows
-cp apps/web/.env.local.example apps/web/.env.local    # points DATABASE_URL at the same local Postgres
 pnpm --filter @agentforge/web dev                     # dashboard at http://localhost:3000
 ```
 
@@ -78,7 +80,7 @@ Without real keys, `@clerk/nextjs` runs in **keyless mode** for local dev: it au
 For a real, persistent setup:
 
 1. Create a Clerk application at [dashboard.clerk.com](https://dashboard.clerk.com) (or claim the keyless one via the console URL).
-2. Copy the publishable/secret keys into `apps/web/.env.local` (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` — see `.env.local.example`).
+2. Copy the publishable/secret keys into the root `.env` (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` — see `.env.example`).
 3. In the Clerk Dashboard, under **Sessions → Customize session token**, add a `metadata` claim: `{"metadata": "{{user.public_metadata}}"}`. Without this, `getUserRole()` (`apps/web/lib/auth.ts`) can't see `publicMetadata.role` and every signed-in user is treated as `viewer` (the safe default, not a bug — see that file's comment).
 4. To make a user an `operator`, set `publicMetadata: { "role": "operator" }` on their user record in the Clerk Dashboard. There's no self-serve role picker in the app — role assignment is a platform-owner action, matching the "tiered access, small trusted group" decision this phase implements.
 
@@ -93,7 +95,7 @@ Safety properties, all enforced server-side, not just in the UI:
 - **No automatic retries**: every step in the workflow sets `maxRetries = 0`. A transient failure ends the run immediately (`errored`, with the real error message) rather than silently re-running an already-costly campaign against the live Target.
 - **Operator-only**: launch and cancel both require the `operator` role (`requireOperator()` in `lib/auth.ts`); anyone signed in can view the current run's status (polling `GET /api/campaigns/live` every few seconds — no websockets/SSE).
 
-Local dev runs on Workflow's bundled "Local World" (zero external services, filesystem-backed) automatically — no setup needed beyond `pnpm --filter @agentforge/web dev`. Since a real live campaign needs the same env vars as `campaign:live` (`LLMSEC_REDTEAM_PLANNER`/`_WRITER`/`_DOCUMENTATION`, `COPILOT_BASE_URL`, `LIVE_CAMPAIGN_PATIENT_ID` — see `.env.local.example`) plus `VERCEL_ENV=production`, a real end-to-end run can't be exercised in an ordinary local checkout; the workflow mechanics themselves (start, step execution, `maxRetries: 0`, failure recording, single-flight, cancellation) were verified directly against Workflow's Local World with `VERCEL_ENV=production` set for a throwaway local run, which correctly failed fast on the missing live credentials — a real, disclosed limitation of testing this without a deployed environment, not a gap in the mechanics themselves.
+Local dev runs on Workflow's bundled "Local World" (zero external services, filesystem-backed) automatically — no setup needed beyond `pnpm --filter @agentforge/web dev`. Since a real live campaign needs the same env vars as `campaign:live` (`LLMSEC_REDTEAM_PLANNER`/`_WRITER`/`_DOCUMENTATION`, `COPILOT_BASE_URL`, `LIVE_CAMPAIGN_PATIENT_ID` — see root `.env.example`) plus `VERCEL_ENV=production`, a real end-to-end run can't be exercised in an ordinary local checkout; the workflow mechanics themselves (start, step execution, `maxRetries: 0`, failure recording, single-flight, cancellation) were verified directly against Workflow's Local World with `VERCEL_ENV=production` set for a throwaway local run, which correctly failed fast on the missing live credentials — a real, disclosed limitation of testing this without a deployed environment, not a gap in the mechanics themselves.
 
 ## Running the tests
 

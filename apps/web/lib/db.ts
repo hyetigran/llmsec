@@ -21,7 +21,7 @@ function requireDatabaseUrl(): string {
   const value = process.env.DATABASE_URL;
   if (value === undefined || value === '') {
     throw new Error(
-      'Missing required environment variable: DATABASE_URL. See apps/web/.env.local.example.',
+      'Missing required environment variable: DATABASE_URL. See the root .env.example.',
     );
   }
   return value;
