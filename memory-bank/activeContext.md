@@ -33,6 +33,7 @@ This completes the four-phase full-stack conversion plan from the original `/gri
 
 ## Recent changes
 
+- Removed Python seed pipeline: `getSeedAttacks` loads vendored Garak JSON in-process (fixes Vercel Workflow `python3` ENOENT). Deleted `scripts/seed_pipeline.py`; updated ADR-0009 as superseded for this path.
 - Established repo on Gauntlet GitLab (`llmsec`); merged unrelated local/remote histories (local docs + remote README).
 - Planning docs updated (`ARCHITECTURE.md`, contracts including `campaign-outcome`, `regression-*`, confirmed-exploit oracle fields).
 - Memory Bank created under `memory-bank/` for Cursor session continuity.

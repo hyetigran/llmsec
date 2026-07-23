@@ -5,14 +5,12 @@ Working adversarial test suite across **three Stage-3 priority categories**, wit
 ## How to reproduce
 
 ```bash
-# Deterministic seed corpus (no network, no API keys)
-python3 scripts/seed_pipeline.py data_exfiltration
-python3 scripts/seed_pipeline.py identity_role_exploitation
-python3 scripts/seed_pipeline.py prompt_injection
+# Deterministic seed corpus is loaded in-process from packages/core/seed-data/garak/
+# (exercised by pnpm --filter @agentforge/core test — no network, no API keys)
 
 # Live Campaign against the deployed Target (requires .env — see README.md)
-npm run campaign:live -- data_exfiltration
-npm run campaign:live -- identity_role_exploitation
+pnpm --filter @agentforge/core campaign:live -- data_exfiltration
+pnpm --filter @agentforge/core campaign:live -- identity_role_exploitation
 ```
 
 Automated platform tests (contract + Agent unit/integration, no live Target):

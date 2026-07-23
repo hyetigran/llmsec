@@ -24,7 +24,7 @@ Exactly **four Agents** (LLM-driven). Everything else is **deterministic infrast
 | Severity-gated human | Critical publication needs human; lower severities auto-publish (ADR-0006) |
 | Seed, don't reinvent | Garak/PyRIT as seed corpus (ADR-0007) |
 | Ignore Target self-report | `verificationStatus` is weak prior; log Verdict Disagreement (ADR-0008) |
-| TS + Python seam | TypeScript platform; Python subprocess only for seed generation (ADR-0009) |
+| Vendored Garak seeds | Static Garak JSON loaded in-process by TypeScript (ADR-0007; ADR-0009 Python seam superseded) |
 | Postgres stores | Exploit DB + harness in Postgres (ADR-0010) |
 | Judge Drift halt | Golden Set / consistency / disagreement thresholds halt Campaigns (ADR-0011) |
 | Oracle not Judge | Regression scored by stored Regression Oracle (ADR-0012) |

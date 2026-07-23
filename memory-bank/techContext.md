@@ -5,7 +5,7 @@
 | Layer | Choice |
 |---|---|
 | Platform language | TypeScript / Node (matches Target stack; ADR-0009) |
-| Seed generation | Python subprocess → Garak / PyRIT (ADR-0007, ADR-0009) |
+| Seed generation | In-process TypeScript load of vendored Garak JSON (ADR-0007, ADR-0009 superseded Python seam) |
 | Inter-agent messages | Versioned JSON Schema contracts in `/contracts` |
 | Agent wiring (MVP) | Direct in-process calls against those schemas |
 | Persistence | Postgres (Exploit Database + Regression Harness; Observability store) |
@@ -42,4 +42,4 @@ No application `src/` yet — architecture phase.
 
 ## Dev setup (when implementation starts)
 
-Expected (not yet scaffolded): Node/TS toolchain, Postgres, Python env for Garak/PyRIT, Anthropic (and optional writer-provider) credentials, Target OAuth test client env vars.
+Expected: Node/TS toolchain, Postgres, Anthropic (and optional writer-provider) credentials, Target OAuth test client env vars. Garak seed JSON is vendored — no Python env required.

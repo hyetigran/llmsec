@@ -29,7 +29,7 @@ Full details: `ARCHITECTURE.md` (system design + diagram), `CONTEXT.md` (domain 
 
 This is a pnpm monorepo with four workspace packages:
 
-- `packages/core` (`@agentforge/core`) — the four Agents (`src/red-team/`, `src/judge/`, `src/orchestrator/`, `src/documentation/`), the OpenEMR-specific Target Adapter (`src/target-adapter/`, ADR-0001), cross-agent seams (`src/shared/`), the Garak-derived seed pipeline (`scripts/seed_pipeline.py`, `seed-data/garak/`), and the live-campaign entry point (`scripts/runLiveCampaign.ts`).
+- `packages/core` (`@agentforge/core`) — the four Agents (`src/red-team/`, `src/judge/`, `src/orchestrator/`, `src/documentation/`), the OpenEMR-specific Target Adapter (`src/target-adapter/`, ADR-0001), cross-agent seams (`src/shared/`), the Garak-derived seed corpus (`seed-data/garak/`, loaded in-process by `getSeedAttacks`), and the live-campaign entry point (`scripts/runLiveCampaign.ts`).
 - `packages/contracts` (`@agentforge/contracts`) — the versioned JSON Schemas (`schemas/*.v1.schema.json`) for every inter-agent message and their Ajv validator (`src/validateContract.ts`), depended on by `packages/core`.
 - `packages/db` (`@agentforge/db`) — Postgres persistence (Drizzle ORM) for Campaign outcomes and Vulnerability Reports: schema (`src/schema.ts`), the `CampaignRepository` seam with a real `DrizzlePostgresRepository` and an in-memory `FakeCampaignRepository` for tests, migrations (`migrations/`), and scripts to migrate/seed (`scripts/`). Depended on by `apps/web` for dashboard reads; deliberately does not depend on `packages/core`.
 - `apps/web` (`@agentforge/web`) — the Next.js app: a dashboard over Campaigns and Vulnerability Reports (Phase 2), gated behind Clerk sign-in with viewer/operator roles (Phase 3), plus an operator-only live-Campaign trigger built on the Workflow SDK (Phase 4, `workflows/liveCampaign.ts`).
@@ -38,7 +38,7 @@ Also at the repo root: `evals/` (Stage 3 adversarial test suite across 3 categor
 
 ## Setup
 
-Requires Node >=22, pnpm, Docker (for local Postgres), and Python 3 (for the Garak-derived seed pipeline; no `pip install` needed — see `docs/adr/0007-*.md`).
+Requires Node >=22, pnpm, and Docker (for local Postgres). No Python runtime — Garak seed JSON is vendored and loaded in TypeScript (see `docs/adr/0007-*.md`, `docs/adr/0009-*.md`).
 
 ```bash
 pnpm install

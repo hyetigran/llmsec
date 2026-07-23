@@ -18,7 +18,7 @@ Repo remote: `https://labs.gauntletai.com/tigranasriyan/llmsec.git` (product nam
 
 - Architecture, threat model, cost analysis, domain vocabulary, ADRs, versioned JSON Schema contracts.
 - Stage 3 attack suite priority: data exfiltration, identity/role exploitation, prompt injection.
-- TypeScript/Node platform with a narrow Python subprocess seam for Garak/PyRIT seeding.
+- TypeScript/Node platform; Red Team seeds from vendored Garak JSON in-process (ADR-0007; no Python runtime).
 
 ## Out of scope (for now)
 
