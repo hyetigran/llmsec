@@ -42,23 +42,33 @@ Requires Node >=22, pnpm, Docker (for local Postgres), and Python 3 (for the Gar
 
 ```bash
 pnpm install
-cp .env.example .env
-ln -sfn ../../.env apps/web/.env.local   # Next.js only loads .env* from the app dir
 ```
 
-One root `.env` covers CLI scripts (`campaign:live`), `packages/db`, and `apps/web`. Fill in:
+### Environment (single root `.env`)
+
+One file at the repo root covers every consumer: `campaign:live`, `packages/db` migrate/seed/integration, and `apps/web` (dashboard + live-campaign Workflow). Next.js only auto-loads `.env*` from the app directory, so `apps/web/.env.local` is a symlink to that root file — do not maintain a second copy.
+
+```bash
+cp .env.example .env
+ln -sfn ../../.env apps/web/.env.local
+```
+
+Fill in `.env` (see `.env.example` for comments):
 
 | Var | Purpose |
 |---|---|
-| `LLMSEC_REDTEAM_PLANNER` | Real Anthropic API key for the Red Team planner (`claude-opus-4-8`) |
-| `LLMSEC_REDTEAM_WRITER` | Real Anthropic API key for the Red Team writer (`claude-haiku-4-5`) |
-| `LLMSEC_DOCUMENTATION` | Real Anthropic API key for the Documentation Agent (`claude-opus-4-8`) |
+| `LLMSEC_REDTEAM_PLANNER` | Anthropic key for the Red Team planner (`claude-opus-4-8`) |
+| `LLMSEC_REDTEAM_WRITER` | Anthropic key for the Red Team writer (`claude-haiku-4-5`) |
+| `LLMSEC_DOCUMENTATION` | Anthropic key for the Documentation Agent (`claude-opus-4-8`) |
 | `COPILOT_BASE_URL` | Deployed Co-Pilot sidecar URL (defaults to the live deployment above) |
-| `LIVE_CAMPAIGN_PATIENT_ID` | A demo patient ID authorized by the deployed sidecar's `scheduleGuard` allowlist (see below) |
-| `DATABASE_URL` | Postgres URL (local docker default in `.env.example`; Neon in production) |
-| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` / `CLERK_SECRET_KEY` | Clerk auth (optional locally — keyless mode works without them) |
+| `LIVE_CAMPAIGN_PATIENT_ID` | Demo patient ID on the sidecar's `scheduleGuard` allowlist (see “Running against the live Target”) |
+| `DATABASE_URL` | Postgres URL — local docker default in `.env.example`; Neon in production |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk publishable key (optional locally — keyless mode works without it) |
+| `CLERK_SECRET_KEY` | Clerk secret key (optional locally — same) |
+| `NEXT_PUBLIC_CLERK_SIGN_IN_URL` | Defaults to `/sign-in` |
+| `NEXT_PUBLIC_CLERK_SIGN_UP_URL` | Defaults to `/sign-up` |
 
-One Anthropic key per Agent role (ARCHITECTURE.md's cost-attribution design) — the same underlying key works for all three if you don't need per-role spend tracking yet.
+One Anthropic key per Agent role (ARCHITECTURE.md's cost-attribution design) — the same underlying key works for all three if you don't need per-role spend tracking yet. On Vercel, set the same names in the project Environment Variables UI (or Marketplace-provisioned `DATABASE_URL`); the local `.env` is not deployed.
 
 ### Local Postgres (for the dashboard / `packages/db`)
 

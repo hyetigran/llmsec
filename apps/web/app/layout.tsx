@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AgentForge",
+  title: "llmsec",
   description: "Adversarial evaluation platform for the OpenEMR Clinical Co-Pilot.",
 };
 
