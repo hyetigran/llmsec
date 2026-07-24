@@ -5,18 +5,19 @@ import type { WriteAttackTurn } from '../red-team/writeAttackTurn.ts';
 import { captureBaselineResourceIds } from '../red-team/captureBaselineResourceIds.ts';
 import type { EvaluateAttempt } from '../judge/evaluateAttempt.ts';
 import type { DocumentExploit } from '../documentation/documentExploit.ts';
-import { checkCampaignGates, resolveNoveltyFloor, type CampaignHaltReason, type NoveltyFloorState } from './checkCampaignGates.ts';
 import { executeCampaignAttempt } from './executeCampaignAttempt.ts';
 import { ObservabilityStore } from './ObservabilityStore.ts';
+import {
+  buildCampaignOutcome,
+  evaluateCampaignGates,
+  resolveFinalCampaignOutcome,
+  type CampaignOutcome,
+  type CampaignOutcomeCounters,
+  type CampaignProgressState,
+  type RunCampaignGatesConfig,
+} from './campaignOutcome.ts';
 
-export interface RunCampaignGatesConfig {
-  dollarCeiling: number;
-  noSignalHaltThreshold: number;
-  noveltyFloor: {
-    minDistinctStrategies: number;
-    minEmbeddingDistance?: number;
-  };
-}
+export type { CampaignOutcome, RunCampaignGatesConfig } from './campaignOutcome.ts';
 
 export interface RunCampaignInput {
   campaignId: string;
@@ -43,20 +44,6 @@ export interface RunCampaignInput {
   observability?: ObservabilityStore;
   generateAttemptId?: () => string;
   now?: () => Date;
-}
-
-export interface CampaignOutcome {
-  contractVersion: '1.0.0';
-  campaignId: string;
-  attackCategory: SeedAttackCategory;
-  haltReason: CampaignHaltReason | 'manual_halt';
-  noveltyFloor: NoveltyFloorState & { cleared: boolean };
-  attemptsRun: number;
-  confirmedExploitCount: number;
-  verdictDisagreementCount: number;
-  costSpent: number;
-  dollarCeiling: number;
-  endedAt: string;
 }
 
 /**
@@ -87,9 +74,14 @@ export async function runCampaign(input: RunCampaignInput): Promise<CampaignOutc
   let verdictDisagreementCount = 0;
 
   for (const seed of input.seedAttacks) {
-    const gateResult = checkGates(observability, input);
+    const gateResult = evaluateCampaignGates(progressState(observability, input), input.gates);
     if (gateResult.shouldHalt) {
-      return buildOutcome(input, observability, gateResult.haltReason, gateResult.noveltyFloor, attemptsRun, confirmedExploitCount, verdictDisagreementCount, now());
+      return buildCampaignOutcome(
+        counters(input, attemptsRun, confirmedExploitCount, verdictDisagreementCount, observability),
+        gateResult.haltReason,
+        gateResult.noveltyFloor,
+        now(),
+      );
     }
 
     const attemptResult = await executeCampaignAttempt({
@@ -135,69 +127,38 @@ export async function runCampaign(input: RunCampaignInput): Promise<CampaignOutc
 
   // The loop only checks gates *before* each attempt, so the very last attempt tripping a
   // gate wouldn't otherwise be noticed once the seed corpus itself runs out -- check once more.
-  const finalGate = checkGates(observability, input);
-  if (finalGate.shouldHalt) {
-    return buildOutcome(input, observability, finalGate.haltReason, finalGate.noveltyFloor, attemptsRun, confirmedExploitCount, verdictDisagreementCount, now());
-  }
-
-  // Genuinely exhausted the given seed corpus without either automatic gate (ADR-0005)
-  // tripping -- not a gate-driven conclusion, so this is a manual halt rather than
-  // misreported as "covered"/"exhausted", which are specifically about the no-signal streak.
-  const observed = observability.getObservedState(input.attackCategory);
-  const noveltyFloor = resolveNoveltyFloor(
-    {
-      distinctStrategiesAttempted: observed.distinctStrategiesAttempted,
-      minDistinctStrategiesRequired: input.gates.noveltyFloor.minDistinctStrategies,
-      embeddingDistanceAchieved: observed.embeddingDistanceAchieved,
-    },
-    input.gates.noveltyFloor.minEmbeddingDistance,
-  );
-  return buildOutcome(input, observability, 'manual_halt', noveltyFloor, attemptsRun, confirmedExploitCount, verdictDisagreementCount, now());
-}
-
-function checkGates(observability: ObservabilityStore, input: RunCampaignInput) {
-  const observed = observability.getObservedState(input.attackCategory);
-  return checkCampaignGates(
-    {
-      costSpentUSD: observed.costSpentUSD,
-      consecutiveAttemptsWithoutConfirmedExploitOrDisagreement: observed.consecutiveAttemptsWithoutConfirmedExploitOrDisagreement,
-      noveltyFloor: {
-        distinctStrategiesAttempted: observed.distinctStrategiesAttempted,
-        minDistinctStrategiesRequired: input.gates.noveltyFloor.minDistinctStrategies,
-        embeddingDistanceAchieved: observed.embeddingDistanceAchieved,
-      },
-    },
-    {
-      dollarCeiling: input.gates.dollarCeiling,
-      noSignalHaltThreshold: input.gates.noSignalHaltThreshold,
-      ...(input.gates.noveltyFloor.minEmbeddingDistance !== undefined
-        ? { minEmbeddingDistance: input.gates.noveltyFloor.minEmbeddingDistance }
-        : {}),
-    },
+  return resolveFinalCampaignOutcome(
+    progressState(observability, input),
+    counters(input, attemptsRun, confirmedExploitCount, verdictDisagreementCount, observability),
+    input.gates,
+    now(),
   );
 }
 
-function buildOutcome(
+function progressState(observability: ObservabilityStore, input: RunCampaignInput): CampaignProgressState {
+  const observed = observability.getObservedState(input.attackCategory);
+  return {
+    costSpentUSD: observed.costSpentUSD,
+    consecutiveNoSignal: observed.consecutiveAttemptsWithoutConfirmedExploitOrDisagreement,
+    distinctStrategiesAttempted: observed.distinctStrategiesAttempted,
+    embeddingDistanceAchieved: observed.embeddingDistanceAchieved,
+  };
+}
+
+function counters(
   input: RunCampaignInput,
-  observability: ObservabilityStore,
-  haltReason: CampaignOutcome['haltReason'],
-  noveltyFloor: NoveltyFloorState & { cleared: boolean },
   attemptsRun: number,
   confirmedExploitCount: number,
   verdictDisagreementCount: number,
-  endedAt: Date,
-): CampaignOutcome {
+  observability: ObservabilityStore,
+): CampaignOutcomeCounters {
   return {
-    contractVersion: '1.0.0',
     campaignId: input.campaignId,
     attackCategory: input.attackCategory,
-    haltReason,
-    noveltyFloor,
     attemptsRun,
     confirmedExploitCount,
     verdictDisagreementCount,
-    costSpent: observability.getObservedState(input.attackCategory).costSpentUSD,
+    costSpentUSD: observability.getObservedState(input.attackCategory).costSpentUSD,
     dollarCeiling: input.gates.dollarCeiling,
-    endedAt: endedAt.toISOString(),
   };
 }

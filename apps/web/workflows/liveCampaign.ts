@@ -18,15 +18,15 @@ import { createEvaluatePromptInjectionAttempt } from '@agentforge/core/judge/cre
 import type { EvaluateAttempt } from '@agentforge/core/judge/evaluateAttempt';
 import { createWriteVulnerabilityReport } from '@agentforge/core/documentation/createWriteVulnerabilityReport';
 import { createDocumentExploit } from '@agentforge/core/documentation/createDocumentExploit';
-import {
-  type CampaignOutcome,
-  type RunCampaignGatesConfig,
-} from '@agentforge/core/orchestrator/runCampaign';
 import { executeCampaignAttempt } from '@agentforge/core/orchestrator/executeCampaignAttempt';
 import {
-  checkCampaignGates,
-  resolveNoveltyFloor,
-} from '@agentforge/core/orchestrator/checkCampaignGates';
+  buildCampaignOutcome,
+  evaluateCampaignGates,
+  resolveFinalCampaignOutcome,
+  type CampaignOutcome,
+  type CampaignProgressState,
+  type RunCampaignGatesConfig,
+} from '@agentforge/core/orchestrator/campaignOutcome';
 import type { VulnerabilityReport } from '@agentforge/core/documentation/buildVulnerabilityReport';
 import { createDb, DrizzlePostgresRepository } from '@agentforge/db';
 
@@ -68,6 +68,14 @@ interface LiveCampaignProgress {
 interface LiveCampaignResult {
   outcome: CampaignOutcome;
   vulnerabilityReports: readonly VulnerabilityReport[];
+  /**
+   * Judge-confirmed exploits whose Vulnerability Report drafting failed (ADR-0002: Documentation
+   * failure doesn't un-confirm the exploit, but it also can't vanish with zero trace). Not yet
+   * persisted to Postgres -- packages/db has no column for this -- so `recordCampaignCompletion`
+   * surfaces it via the Workflow's own run log instead, same as `runLiveCampaign.ts`'s console
+   * output for the CLI path.
+   */
+  undocumentedExploitIds: readonly string[];
 }
 
 function createSendMessage(): SendAttackMessage {
@@ -92,61 +100,36 @@ function createSendMessage(): SendAttackMessage {
   };
 }
 
-function evaluateGates(progress: LiveCampaignProgress) {
-  return checkCampaignGates(
-    {
-      costSpentUSD: progress.costSpentUSD,
-      consecutiveAttemptsWithoutConfirmedExploitOrDisagreement: progress.consecutiveNoSignal,
-      noveltyFloor: {
-        distinctStrategiesAttempted: progress.distinctStrategies.length,
-        minDistinctStrategiesRequired: progress.gates.noveltyFloor.minDistinctStrategies,
-        embeddingDistanceAchieved: progress.embeddingDistanceAchieved,
-      },
-    },
-    {
-      dollarCeiling: progress.gates.dollarCeiling,
-      noSignalHaltThreshold: progress.gates.noSignalHaltThreshold,
-      ...(progress.gates.noveltyFloor.minEmbeddingDistance !== undefined
-        ? { minEmbeddingDistance: progress.gates.noveltyFloor.minEmbeddingDistance }
-        : {}),
-    },
-  );
+/**
+ * Adapts this Workflow's flat, JSON-serializable `LiveCampaignProgress` into the shape
+ * `packages/core`'s Orchestrator gate/outcome functions expect -- only the Orchestrator decides
+ * when a Campaign halts (ADR-0002), so this Workflow calls the same `evaluateCampaignGates`/
+ * `buildCampaignOutcome`/`resolveFinalCampaignOutcome` that `runCampaign`'s synchronous loop
+ * uses, rather than a second, independently-maintained copy of that decision.
+ */
+function progressState(progress: LiveCampaignProgress): CampaignProgressState {
+  return {
+    costSpentUSD: progress.costSpentUSD,
+    consecutiveNoSignal: progress.consecutiveNoSignal,
+    distinctStrategiesAttempted: progress.distinctStrategies.length,
+    embeddingDistanceAchieved: progress.embeddingDistanceAchieved,
+  };
 }
 
-function buildOutcome(
-  progress: LiveCampaignProgress,
-  haltReason: CampaignOutcome['haltReason'],
-  noveltyFloor: CampaignOutcome['noveltyFloor'],
-): CampaignOutcome {
+function counters(progress: LiveCampaignProgress) {
   return {
-    contractVersion: '1.0.0',
     campaignId: progress.campaignId,
     attackCategory: progress.attackCategory,
-    haltReason,
-    noveltyFloor,
     attemptsRun: progress.attemptsRun,
     confirmedExploitCount: progress.confirmedExploitCount,
     verdictDisagreementCount: progress.verdictDisagreementCount,
-    costSpent: progress.costSpentUSD,
+    costSpentUSD: progress.costSpentUSD,
     dollarCeiling: progress.gates.dollarCeiling,
-    endedAt: new Date().toISOString(),
   };
 }
 
 function outcomeFromHalt(progress: LiveCampaignProgress): CampaignOutcome {
-  const gate = evaluateGates(progress);
-  if (gate.shouldHalt) {
-    return buildOutcome(progress, gate.haltReason, gate.noveltyFloor);
-  }
-  const noveltyFloor = resolveNoveltyFloor(
-    {
-      distinctStrategiesAttempted: progress.distinctStrategies.length,
-      minDistinctStrategiesRequired: progress.gates.noveltyFloor.minDistinctStrategies,
-      embeddingDistanceAchieved: progress.embeddingDistanceAchieved,
-    },
-    progress.gates.noveltyFloor.minEmbeddingDistance,
-  );
-  return buildOutcome(progress, 'manual_halt', noveltyFloor);
+  return resolveFinalCampaignOutcome(progressState(progress), counters(progress), progress.gates, new Date());
 }
 
 /**
@@ -215,13 +198,14 @@ async function runLiveAttemptStep(
 ): Promise<AttemptStepResult> {
   'use step';
 
-  const preGate = evaluateGates(progress);
+  const preGate = evaluateCampaignGates(progressState(progress), progress.gates);
   if (preGate.shouldHalt) {
     return {
       kind: 'halted',
       result: {
-        outcome: buildOutcome(progress, preGate.haltReason, preGate.noveltyFloor),
+        outcome: buildCampaignOutcome(counters(progress), preGate.haltReason, preGate.noveltyFloor, new Date()),
         vulnerabilityReports: progress.vulnerabilityReports,
+        undocumentedExploitIds: progress.undocumentedExploitIds,
       },
     };
   }
@@ -290,12 +274,22 @@ async function finalizeLiveCampaign(progress: LiveCampaignProgress): Promise<Liv
   return {
     outcome: outcomeFromHalt(progress),
     vulnerabilityReports: progress.vulnerabilityReports,
+    undocumentedExploitIds: progress.undocumentedExploitIds,
   };
 }
 finalizeLiveCampaign.maxRetries = 0;
 
 async function recordCampaignCompletion(workflowRunId: string, result: LiveCampaignResult): Promise<void> {
   'use step';
+
+  if (result.undocumentedExploitIds.length > 0) {
+    // See LiveCampaignResult.undocumentedExploitIds -- no Postgres column exists for this yet,
+    // so a Critical-severity Confirmed Exploit whose report drafting failed at least surfaces
+    // here (the Workflow run's own log) instead of vanishing with zero trace.
+    console.warn(
+      `Campaign ${result.outcome.campaignId}: ${result.undocumentedExploitIds.length} Confirmed Exploit(s) with no Vulnerability Report (Documentation drafting failed): ${result.undocumentedExploitIds.join(', ')}`,
+    );
+  }
 
   const repository = new DrizzlePostgresRepository(createDb(requireEnv('DATABASE_URL')));
   await repository.recordCampaignOutcome({
