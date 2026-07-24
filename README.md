@@ -96,7 +96,7 @@ For a real, persistent setup:
 
 ### Live Campaign trigger (Vercel Workflow)
 
-Phase 4: an `operator` can launch a real live Campaign from `/campaigns` (a locked-down category picker — data exfiltration, identity/role exploitation, or prompt injection; everything else stays server-side config, same as `packages/core/scripts/runLiveCampaign.ts`) and cancel it while running. Built on the [Workflow SDK](https://useworkflow.dev) (`workflows/liveCampaign.ts`): the whole live-campaign execution is one `"use step"` function wired identically to `runLiveCampaign.ts` (real Anthropic clients, real `OpenemrTargetAdapter`, real Judge Tier-1 oracles) — Phase 4 wraps that existing, tested pipeline rather than restructuring it.
+Phase 4: an `operator` can launch a real live Campaign from `/campaigns` (a locked-down category picker — data exfiltration, identity/role exploitation, or prompt injection; everything else stays server-side config, same as `packages/core/scripts/runLiveCampaign.ts`) and cancel it while running. Built on the [Workflow SDK](https://useworkflow.dev) (`workflows/liveCampaign.ts`): prepare (baseline + plan) → **one durable step per seed attempt** → finalize → persist. Splitting avoids Vercel’s per-invocation timeout (~300s) that aborted whole-Campaign single-step runs. Each step still uses `maxRetries: 0` (no automatic retry of spent Anthropic/Target work).
 
 Safety properties, all enforced server-side, not just in the UI:
 

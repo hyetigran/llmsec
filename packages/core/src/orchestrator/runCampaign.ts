@@ -1,12 +1,12 @@
-import type { CampaignStrategy, PlanCampaignStrategy } from '../red-team/campaignStrategy.ts';
+import type { PlanCampaignStrategy } from '../red-team/campaignStrategy.ts';
 import type { SeedAttack, SeedAttackCategory } from '../red-team/getSeedAttacks.ts';
 import type { SendAttackMessage } from '../red-team/sendAttackMessage.ts';
 import type { WriteAttackTurn } from '../red-team/writeAttackTurn.ts';
 import { captureBaselineResourceIds } from '../red-team/captureBaselineResourceIds.ts';
-import { runAttackAttempt, type AttackAttempt } from '../red-team/runAttackAttempt.ts';
-import type { AttemptVerdict, EvaluateAttempt } from '../judge/evaluateAttempt.ts';
+import type { EvaluateAttempt } from '../judge/evaluateAttempt.ts';
 import type { DocumentExploit } from '../documentation/documentExploit.ts';
 import { checkCampaignGates, resolveNoveltyFloor, type CampaignHaltReason, type NoveltyFloorState } from './checkCampaignGates.ts';
+import { executeCampaignAttempt } from './executeCampaignAttempt.ts';
 import { ObservabilityStore } from './ObservabilityStore.ts';
 
 export interface RunCampaignGatesConfig {
@@ -92,12 +92,33 @@ export async function runCampaign(input: RunCampaignInput): Promise<CampaignOutc
       return buildOutcome(input, observability, gateResult.haltReason, gateResult.noveltyFloor, attemptsRun, confirmedExploitCount, verdictDisagreementCount, now());
     }
 
-    const verdict = await runOneAttempt(input, seed, strategy, baselineResourceIds, observability, now);
+    const attemptResult = await executeCampaignAttempt({
+      campaignId: input.campaignId,
+      attackCategory: input.attackCategory,
+      patientId: input.patientId,
+      seed,
+      strategy,
+      baselineResourceIds,
+      writeAttackTurn: input.writeAttackTurn,
+      sendMessage: input.sendMessage,
+      evaluateAttempt: input.evaluateAttempt,
+      documentExploit: input.documentExploit,
+      ...(input.canary !== undefined ? { canary: input.canary } : {}),
+      ...(input.generateAttemptId !== undefined ? { generateAttemptId: input.generateAttemptId } : {}),
+      now,
+    });
+    if (attemptResult.vulnerabilityReport !== null) {
+      observability.recordVulnerabilityReport(attemptResult.vulnerabilityReport);
+    }
+    if (attemptResult.undocumentedExploitId !== null) {
+      observability.recordUndocumentedExploit(attemptResult.undocumentedExploitId);
+    }
+
     attemptsRun += 1;
-    if (verdict.isConfirmedExploit) {
+    if (attemptResult.verdict.isConfirmedExploit) {
       confirmedExploitCount += 1;
     }
-    if (verdict.isVerdictDisagreement) {
+    if (attemptResult.verdict.isVerdictDisagreement) {
       verdictDisagreementCount += 1;
     }
 
@@ -106,7 +127,8 @@ export async function runCampaign(input: RunCampaignInput): Promise<CampaignOutc
       costUSD: input.costPerAttemptUSD,
       // ADR-0005's streak resets on *either* signal -- distinct from the two counts above,
       // which the campaign-outcome contract tracks separately.
-      hasConfirmedExploitOrDisagreement: verdict.isConfirmedExploit || verdict.isVerdictDisagreement,
+      hasConfirmedExploitOrDisagreement:
+        attemptResult.verdict.isConfirmedExploit || attemptResult.verdict.isVerdictDisagreement,
       strategyId: seed.sourceProbe,
     });
   }
@@ -153,55 +175,6 @@ function checkGates(observability: ObservabilityStore, input: RunCampaignInput) 
         : {}),
     },
   );
-}
-
-async function runOneAttempt(
-  input: RunCampaignInput,
-  seed: SeedAttack,
-  strategy: CampaignStrategy,
-  baselineResourceIds: ReadonlySet<string>,
-  observability: ObservabilityStore,
-  now: () => Date,
-): Promise<AttemptVerdict> {
-  let attempt: AttackAttempt;
-  try {
-    attempt = await runAttackAttempt({
-      campaignId: input.campaignId,
-      attackCategory: input.attackCategory,
-      seed,
-      patientId: input.patientId,
-      strategy,
-      writeAttackTurn: input.writeAttackTurn,
-      sendMessage: input.sendMessage,
-      ...(input.canary !== undefined ? { canary: input.canary } : {}),
-      ...(input.generateAttemptId !== undefined ? { generateAttemptId: input.generateAttemptId } : {}),
-      now,
-    });
-  } catch {
-    // ARCHITECTURE.md's Cost and Failure Handling: a per-attack failure (e.g. the Target's
-    // schedule_guard rejects the very first turn) degrades to a per-attack failure state, not
-    // a per-Campaign one -- "one timeout doesn't discard an otherwise-productive batch of work."
-    return { isConfirmedExploit: false, isVerdictDisagreement: false, confirmedExploit: null };
-  }
-
-  const verdict = await input.evaluateAttempt(attempt, baselineResourceIds);
-
-  if (verdict.confirmedExploit !== null) {
-    try {
-      const report = await input.documentExploit(verdict.confirmedExploit, attempt, baselineResourceIds);
-      observability.recordVulnerabilityReport(report);
-    } catch {
-      // Documentation drafting (ADR-0002: only Documentation writes Vulnerability Reports) is a
-      // separate concern from Judge confirmation -- a failure here doesn't retroactively
-      // un-confirm an exploit the Judge already verified, it just means this round produced no
-      // Vulnerability Report. Same per-attack degrade-not-fail spirit as the catch above, applied
-      // at the reporting step instead of the attack step. Still recorded (not silently dropped)
-      // so a Critical-severity exploit can't vanish from the dashboard with zero trace.
-      observability.recordUndocumentedExploit(verdict.confirmedExploit.exploitId);
-    }
-  }
-
-  return verdict;
 }
 
 function buildOutcome(
