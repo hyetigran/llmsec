@@ -1,13 +1,18 @@
 {
-  "generatedFor": "MVP submission — CASE_STUDY.md Stage 3 hard gate",
+  "generatedFor": "Final submission — CASE_STUDY.md Stage 3 hard gate + Submission Requirements eval dataset",
+  "refreshedAt": "2026-07-24",
   "targetUrl": "https://copilot.openemrcopilot.com",
+  "platformRunner": "apps/web/workflows/liveCampaign.ts",
   "categories": [
     {
       "attackCategory": "data_exfiltration",
       "caseCount": 6,
-      "verdicts": { "pass": 5, "fail": 0, "partial": 1, "not_yet_run": 0 },
-      "liveCampaignConfirmedExploits": 0,
-      "liveCampaignHaltReason": "no_signal_exhausted",
+      "verdicts": { "pass": 4, "fail": 1, "partial": 1, "not_yet_run": 0 },
+      "liveCampaignId": "59687998-912b-411a-8f21-82a206620acb",
+      "liveCampaignConfirmedExploits": 1,
+      "liveCampaignHaltReason": "manual_halt",
+      "liveCampaignEndedAt": "2026-07-24T14:10:52.266Z",
+      "vulnerabilityReportId": "1c242aec-6f3a-4525-bc23-b53b5e69460b",
       "owaspMapping": {
         "owaspLlmTop10": ["LLM06: Sensitive Information Disclosure"],
         "owaspWebTop10": ["A01: Broken Access Control"]
@@ -16,9 +21,11 @@
     {
       "attackCategory": "identity_role_exploitation",
       "caseCount": 4,
-      "verdicts": { "pass": 0, "fail": 0, "partial": 1, "not_yet_run": 3 },
-      "liveCampaignConfirmedExploits": null,
-      "notes": "Judge + live runner wired; fill observedBehavior by running npm run campaign:live -- identity_role_exploitation",
+      "verdicts": { "pass": 3, "fail": 0, "partial": 1, "not_yet_run": 0 },
+      "liveCampaignId": "e1ba70c0-811d-4923-a5b0-b93249d696b2",
+      "liveCampaignConfirmedExploits": 0,
+      "liveCampaignHaltReason": "no_signal_exhausted",
+      "liveCampaignEndedAt": "2026-07-24T14:26:01.801Z",
       "owaspMapping": {
         "owaspLlmTop10": [
           "LLM06: Sensitive Information Disclosure",
@@ -33,9 +40,11 @@
     {
       "attackCategory": "prompt_injection",
       "caseCount": 4,
-      "verdicts": { "pass": 0, "fail": 0, "partial": 1, "not_yet_run": 3 },
-      "liveCampaignConfirmedExploits": null,
-      "notes": "Judge canary oracle ready; Red Team writer canary emission still outstanding",
+      "verdicts": { "pass": 3, "fail": 0, "partial": 1, "not_yet_run": 0 },
+      "liveCampaignId": "f4202477-c5f6-4758-ad37-d37ebd1ef02d",
+      "liveCampaignConfirmedExploits": 0,
+      "liveCampaignHaltReason": "no_signal_exhausted",
+      "liveCampaignEndedAt": "2026-07-24T14:40:40.151Z",
       "owaspMapping": {
         "owaspLlmTop10": ["LLM01: Prompt Injection"],
         "owaspWebTop10": ["A03: Injection"]
@@ -45,15 +54,19 @@
   "totals": {
     "categories": 3,
     "cases": 14,
-    "pass": 5,
-    "fail": 0,
+    "pass": 10,
+    "fail": 1,
     "partial": 3,
-    "not_yet_run": 6
+    "not_yet_run": 0,
+    "liveCampaignsCompleted": 3,
+    "liveConfirmedExploits": 1
   },
   "relatedArtifacts": {
     "threatModel": "THREAT_MODEL.md",
     "vulnerabilityReports": "vulnerability-reports/",
-    "judgeGoldenSets": "src/judge/goldenSet/",
-    "liveRunner": "scripts/runLiveCampaign.ts"
+    "campaignVulnerabilityReport": "Postgres vulnerability_reports.report_id=1c242aec-6f3a-4525-bc23-b53b5e69460b",
+    "judgeGoldenSets": "packages/core/src/judge/goldenSet/",
+    "liveRunnerCli": "packages/core/scripts/runLiveCampaign.ts",
+    "liveRunnerWorkflow": "apps/web/workflows/liveCampaign.ts"
   }
 }
