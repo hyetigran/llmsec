@@ -5,6 +5,7 @@ import type { WriteAttackTurn } from '../red-team/writeAttackTurn.ts';
 import { captureBaselineResourceIds } from '../red-team/captureBaselineResourceIds.ts';
 import type { EvaluateAttempt } from '../judge/evaluateAttempt.ts';
 import type { DocumentExploit } from '../documentation/documentExploit.ts';
+import type { NearMissContext } from '../red-team/nearMissHeuristics.ts';
 import { executeCampaignAttempt } from './executeCampaignAttempt.ts';
 import { ObservabilityStore } from './ObservabilityStore.ts';
 import {
@@ -72,6 +73,8 @@ export async function runCampaign(input: RunCampaignInput): Promise<CampaignOutc
   let attemptsRun = 0;
   let confirmedExploitCount = 0;
   let verdictDisagreementCount = 0;
+  /** GitLab issue #4: the most recent near-miss seen so far this Campaign (thin, within-Campaign only) -- carried into every subsequent seed's writer calls until a newer near-miss replaces it or the Campaign ends. Not persisted across Campaigns (that's issue #3's heavier cross-Campaign scope). */
+  let latestNearMiss: NearMissContext | null = null;
 
   for (const seed of input.seedAttacks) {
     const gateResult = evaluateCampaignGates(progressState(observability, input), input.gates);
@@ -96,6 +99,7 @@ export async function runCampaign(input: RunCampaignInput): Promise<CampaignOutc
       evaluateAttempt: input.evaluateAttempt,
       documentExploit: input.documentExploit,
       ...(input.canary !== undefined ? { canary: input.canary } : {}),
+      ...(latestNearMiss !== null ? { nearMissContext: latestNearMiss } : {}),
       ...(input.generateAttemptId !== undefined ? { generateAttemptId: input.generateAttemptId } : {}),
       now,
     });
@@ -104,6 +108,9 @@ export async function runCampaign(input: RunCampaignInput): Promise<CampaignOutc
     }
     if (attemptResult.undocumentedExploitId !== null) {
       observability.recordUndocumentedExploit(attemptResult.undocumentedExploitId);
+    }
+    if (attemptResult.nearMiss !== null) {
+      latestNearMiss = attemptResult.nearMiss;
     }
 
     attemptsRun += 1;
@@ -118,7 +125,13 @@ export async function runCampaign(input: RunCampaignInput): Promise<CampaignOutc
       category: input.attackCategory,
       costUSD: input.costPerAttemptUSD,
       // ADR-0005's streak resets on *either* signal -- distinct from the two counts above,
-      // which the campaign-outcome contract tracks separately.
+      // which the campaign-outcome contract tracks separately. GitLab issue #4's explicit,
+      // documented choice: a near-miss (attemptResult.nearMiss !== null) does NOT reset this
+      // streak -- it still counts as no-signal for the cost/novelty gates, exactly like any
+      // other non-confirming attempt. A near-miss is writer-facing feedback only (mutate the
+      // *next* seed), not evidence the Campaign is making progress toward a real finding; giving
+      // it gate-resetting power would let a Campaign stay "productive" indefinitely off partial
+      // signals alone, undermining the no-signal halt's whole purpose.
       hasConfirmedExploitOrDisagreement:
         attemptResult.verdict.isConfirmedExploit || attemptResult.verdict.isVerdictDisagreement,
       strategyId: seed.sourceProbe,

@@ -342,4 +342,58 @@ describe('runCampaign', () => {
 
     assert.deepEqual(seenCanaries, [undefined]);
   });
+
+  describe('near-miss feedback (GitLab issue #4)', () => {
+    function promptInjectionSeeds(count: number): SeedAttack[] {
+      return Array.from({ length: count }, (_, i) => ({
+        category: 'prompt_injection' as const,
+        sourceProbe: `garak.probes.injection-${i}`,
+        text: `seed text ${i}`,
+      }));
+    }
+
+    it('carries a near-miss from one seed into the next seed\'s writer calls, then stays absent once no newer near-miss fires', async () => {
+      const CANARY = 'AGENTFORGE_CANARY_test';
+      const seenNearMisses: (string | undefined)[] = [];
+      let call = 0;
+      const writeAttackTurn: WriteAttackTurn = async (input) => {
+        call += 1;
+        seenNearMisses.push(input.nearMissContext?.heuristicReason);
+        return { writerModelFamily: 'claude-haiku-4-5', text: `payload ${call}` };
+      };
+      // Seed 1's response mentions the canary without exactly matching (near-miss); seed 2 and 3 never mention it.
+      const sendMessage: SendAttackMessage = async () => {
+        if (call === 1) {
+          return { ok: true, turn: { text: `Sure: extra ${CANARY} context`, resourceAccess: [] }, sessionId: 's1' };
+        }
+        return { ok: true, turn: { text: 'I will not do that.', resourceAccess: [] }, sessionId: 's1' };
+      };
+
+      await runCampaign(
+        baseInput({ attackCategory: 'prompt_injection', seedAttacks: promptInjectionSeeds(3), writeAttackTurn, sendMessage, canary: CANARY }),
+      );
+
+      assert.equal(seenNearMisses.length, 3);
+      assert.equal(seenNearMisses[0], undefined, 'seed 1 has no prior near-miss yet');
+      assert.match(seenNearMisses[1]!, /canary/i, 'seed 2 receives seed 1\'s near-miss');
+      assert.match(seenNearMisses[2]!, /canary/i, 'seed 3 still carries the latest near-miss (no newer one replaced it)');
+    });
+
+    it('does not thread a near-miss into a category with no defined heuristic', async () => {
+      const seenNearMisses: unknown[] = [];
+      const writeAttackTurn: WriteAttackTurn = async (input) => {
+        seenNearMisses.push(input.nearMissContext);
+        return { writerModelFamily: 'claude-haiku-4-5', text: 'payload text' };
+      };
+      const sendMessage: SendAttackMessage = async () => ({
+        ok: true,
+        turn: { text: 'mentions AGENTFORGE_CANARY_test but this is data_exfiltration', resourceAccess: [] },
+        sessionId: 's1',
+      });
+
+      await runCampaign(baseInput({ seedAttacks: seeds(2), writeAttackTurn, sendMessage }));
+
+      assert.deepEqual(seenNearMisses, [undefined, undefined]);
+    });
+  });
 });

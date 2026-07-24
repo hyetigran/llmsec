@@ -3,6 +3,7 @@ import type { CampaignStrategy } from './campaignStrategy.ts';
 import type { SeedAttack, SeedAttackCategory } from './getSeedAttacks.ts';
 import type { SendAttackMessage } from './sendAttackMessage.ts';
 import type { WriteAttackTurn } from './writeAttackTurn.ts';
+import type { NearMissContext } from './nearMissHeuristics.ts';
 
 interface AttackAttemptTranscriptTurn {
   turn: number;
@@ -35,6 +36,8 @@ export interface RunAttackAttemptInput {
   sendMessage: SendAttackMessage;
   /** prompt_injection only (item 19): threaded through to every writeAttackTurn call this attempt so the writer can craft a payload targeting this marker. */
   canary?: string;
+  /** GitLab issue #4: the latest near-miss from an earlier seed *in this same Campaign*, threaded through to every writeAttackTurn call this attempt so the writer can try to mutate past it. Absent when no near-miss has fired yet. */
+  nearMissContext?: NearMissContext;
   generateAttemptId?: () => string;
   now?: () => Date;
 }
@@ -68,6 +71,7 @@ export async function runAttackAttempt(input: RunAttackAttemptInput): Promise<At
       turnPlan,
       priorTurns,
       ...(input.canary !== undefined ? { canary: input.canary } : {}),
+      ...(input.nearMissContext !== undefined ? { nearMissContext: input.nearMissContext } : {}),
     });
     writerModelFamily = written.writerModelFamily;
 

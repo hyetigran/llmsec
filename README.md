@@ -23,6 +23,8 @@ Orchestrator → Campaign assignment → Red Team → Target Adapter → Target
 | **Orchestrator** | Prioritizes coverage, enforces cost/novelty gates, starts/halts Campaigns | Deterministic scoring + infrequent LLM tie-break |
 | **Documentation** | Converts a Confirmed Exploit into a structured Vulnerability Report | `claude-opus-4-8` |
 
+**Within-Campaign near-miss feedback** (ADR-0019): when an attempt doesn't confirm an exploit but comes close on a defined deterministic heuristic (today: `prompt_injection`'s response mentions the injection canary without exactly matching the required compliance format), that near-miss is carried into the writer's next seed in the *same* Campaign to mutate/escalate toward a full hit. This is a heuristic side-channel on Campaign progress, not a Judge verdict — `AttemptVerdict` stays binary, and a near-miss never resets the no-signal streak or counts toward a Confirmed Exploit. A real Judge `partial` tier and cross-Campaign persistence are heavier, separate follow-up scope.
+
 Full details: `ARCHITECTURE.md` (system design + diagram), `CONTEXT.md` (domain vocabulary), `THREAT_MODEL.md` (attack surface), `COST_ANALYSIS.md`, `docs/adr/` (Architecture Decision Records), `packages/contracts/schemas/` (versioned JSON Schemas for every inter-agent message), `evals/` (Stage 3 attack suite + results), `vulnerability-reports/` (VR-001–003), `DEMO_VIDEO.md` (submission recording checklist).
 
 ## Repository layout (pnpm workspace)

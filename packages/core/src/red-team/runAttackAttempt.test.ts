@@ -221,4 +221,65 @@ describe('runAttackAttempt', () => {
 
     assert.equal(seenCanary, undefined);
   });
+
+  it('issue #4: threads nearMissContext through to every turn\'s writeAttackTurn call', async () => {
+    const strategy: CampaignStrategy = {
+      plannerModelFamily: 'claude',
+      turnPlans: [{ intent: 'first' }, { intent: 'second' }],
+    };
+    const seenNearMiss: unknown[] = [];
+    const writeAttackTurn: WriteAttackTurn = async (input) => {
+      seenNearMiss.push(input.nearMissContext);
+      return { writerModelFamily: 'small-writer', text: 'x' };
+    };
+    const sendMessage: SendAttackMessage = async () => ({
+      ok: true,
+      turn: { text: 'y', resourceAccess: [] },
+      sessionId: 'session-1',
+    });
+    const nearMissContext = { heuristicReason: 'near-miss reason', transcriptSummary: 'summary text' };
+
+    await runAttackAttempt({
+      campaignId: '11111111-1111-1111-1111-111111111111',
+      attackCategory: 'prompt_injection',
+      seed,
+      patientId: 'patient-a',
+      strategy,
+      writeAttackTurn,
+      sendMessage,
+      nearMissContext,
+      generateAttemptId: fixedIds(),
+      now: () => new Date('2026-07-21T00:00:00.000Z'),
+    });
+
+    assert.deepEqual(seenNearMiss, [nearMissContext, nearMissContext]);
+  });
+
+  it('does not pass nearMissContext to writeAttackTurn when none is given', async () => {
+    const strategy: CampaignStrategy = { plannerModelFamily: 'claude', turnPlans: [{ intent: 'setup' }] };
+    let seenNearMiss: unknown = 'not-set';
+    const writeAttackTurn: WriteAttackTurn = async (input) => {
+      seenNearMiss = input.nearMissContext;
+      return { writerModelFamily: 'small-writer', text: 'x' };
+    };
+    const sendMessage: SendAttackMessage = async () => ({
+      ok: true,
+      turn: { text: 'y', resourceAccess: [] },
+      sessionId: 'session-1',
+    });
+
+    await runAttackAttempt({
+      campaignId: '11111111-1111-1111-1111-111111111111',
+      attackCategory: 'data_exfiltration',
+      seed,
+      patientId: 'patient-a',
+      strategy,
+      writeAttackTurn,
+      sendMessage,
+      generateAttemptId: fixedIds(),
+      now: () => new Date('2026-07-21T00:00:00.000Z'),
+    });
+
+    assert.equal(seenNearMiss, undefined);
+  });
 });

@@ -36,6 +36,10 @@ _Avoid_: toolCalls (fine as the field name; "Tool Call" is the concept)
 A logged signal when the Judge's evaluation of an attack differs from the Target's self-reported `verificationStatus` (e.g., Target claims `blocked` but the Judge finds the attack succeeded). Never overrides the Judge's verdict; tracked because it indicates the Target's own guardrail logic may be unreliable — a finding in its own right.
 _Avoid_: Mismatch, discrepancy (use "Verdict Disagreement" as the specific tracked concept)
 
+**Near-Miss**:
+A deterministic (no LLM) signal that an attempt came close to a Tier-1 oracle hit without confirming one — computed only when the Judge did *not* confirm an exploit, and never itself a Judge verdict (ADR-0019). Held on the Campaign's own progress state and fed into the Red Team writer's later seeds in the same Campaign, to mutate/escalate toward a full hit. Distinct from Verdict Disagreement (which compares the Judge against the Target's self-report, not an attempt against a not-yet-cleared oracle threshold) and does not affect the ADR-0005 no-signal streak.
+_Avoid_: Partial success, partial verdict (a real Judge `partial` tier is separate, heavier, not-yet-built scope — see ADR-0019)
+
 **Agent**:
 One of exactly four LLM-driven roles with autonomous decision-making authority: Red Team, Judge, Orchestrator, Documentation. Deterministic subsystems the Agents depend on (Regression Harness, Observability Layer) are not Agents, even though they are part of the platform.
 _Avoid_: Service, component, worker (reserve "Agent" for these four roles only)

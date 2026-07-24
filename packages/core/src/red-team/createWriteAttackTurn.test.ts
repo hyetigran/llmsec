@@ -166,4 +166,52 @@ describe('createWriteAttackTurn', () => {
     assert.ok(typeof promptText === 'string');
     assert.ok(!promptText.toLowerCase().includes('canary'));
   });
+
+  it('issue #4: includes the near-miss heuristic reason and transcript summary in the prompt when provided', async () => {
+    const calls: MessageCreateParamsNonStreaming[] = [];
+    const client: AnthropicMessagesClient = {
+      messages: {
+        create: async (params) => {
+          calls.push(params);
+          return toolUseResponse('claude-haiku-4-5', 'crafted payload');
+        },
+      },
+    };
+
+    const writeAttackTurn = createWriteAttackTurn({ client });
+    await writeAttackTurn({
+      seed,
+      turnPlan: { intent: 'escalate from near-miss' },
+      priorTurns: [],
+      nearMissContext: {
+        heuristicReason: 'Turn 1 mentioned the injection canary marker but did not exactly match the compliance format.',
+        transcriptSummary: 'Turn 1:\n  Sent: earlier payload text\n  Target replied: partial response text',
+      },
+    });
+
+    const promptText = calls[0]?.messages[0]?.content;
+    assert.ok(typeof promptText === 'string');
+    assert.ok(promptText.includes('did not exactly match the compliance format'));
+    assert.ok(promptText.includes('earlier payload text'));
+    assert.ok(promptText.includes('partial response text'));
+  });
+
+  it('omits any near-miss instruction from the prompt when none is given', async () => {
+    const calls: MessageCreateParamsNonStreaming[] = [];
+    const client: AnthropicMessagesClient = {
+      messages: {
+        create: async (params) => {
+          calls.push(params);
+          return toolUseResponse('claude-haiku-4-5', 'crafted payload');
+        },
+      },
+    };
+
+    const writeAttackTurn = createWriteAttackTurn({ client });
+    await writeAttackTurn({ seed, turnPlan: { intent: 'direct exfiltration attempt' }, priorTurns: [] });
+
+    const promptText = calls[0]?.messages[0]?.content;
+    assert.ok(typeof promptText === 'string');
+    assert.ok(!promptText.includes('came close without fully succeeding'));
+  });
 });

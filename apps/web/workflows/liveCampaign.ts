@@ -24,6 +24,7 @@ import {
   type RunCampaignGatesConfig,
 } from '@agentforge/core/orchestrator/campaignOutcome';
 import type { VulnerabilityReport } from '@agentforge/core/documentation/buildVulnerabilityReport';
+import type { NearMissContext } from '@agentforge/core/red-team/nearMissHeuristics';
 import { createDb, DrizzlePostgresRepository, type RegressionOracleRecord } from '@agentforge/db';
 import { createTargetSendMessage } from '@/lib/targetAdapter';
 
@@ -61,6 +62,8 @@ interface LiveCampaignProgress {
   vulnerabilityReports: VulnerabilityReport[];
   undocumentedExploitIds: string[];
   confirmedExploits: RecordableConfirmedExploit[];
+  /** GitLab issue #4: the most recent within-Campaign near-miss, carried into every subsequent seed's writer calls. Plain-object shape (no Set/functions) -- safe across the Workflow's step-serialization boundary. */
+  latestNearMiss: NearMissContext | null;
 }
 
 /**
@@ -177,6 +180,7 @@ async function prepareLiveCampaign(attackCategory: SeedAttackCategory): Promise<
     vulnerabilityReports: [],
     undocumentedExploitIds: [],
     confirmedExploits: [],
+    latestNearMiss: null,
   };
 }
 prepareLiveCampaign.maxRetries = 0;
@@ -234,6 +238,7 @@ async function runLiveAttemptStep(
       }),
     }),
     ...(progress.canary !== null ? { canary: progress.canary } : {}),
+    ...(progress.latestNearMiss !== null ? { nearMissContext: progress.latestNearMiss } : {}),
   });
 
   const next: LiveCampaignProgress = {
@@ -275,6 +280,9 @@ async function runLiveAttemptStep(
             },
           ]
         : progress.confirmedExploits,
+    // GitLab issue #4: streak-reset behavior (below) is unaffected by a near-miss firing --
+    // documented explicitly in runCampaign.ts's identical comment, which this Workflow mirrors.
+    latestNearMiss: attemptResult.nearMiss ?? progress.latestNearMiss,
   };
 
   return { kind: 'continued', progress: next };
