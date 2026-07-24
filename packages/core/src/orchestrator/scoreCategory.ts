@@ -1,15 +1,16 @@
 import type { ObservabilityStore } from './ObservabilityStore.ts';
+import type { RegressionResultItem } from '../regression-harness/regressionResult.ts';
 
 /**
  * The four inputs to ARCHITECTURE.md's deterministic scoring formula:
  * `score(category) = w1*(open_high_severity_findings) + w2*(untested_or_stale_coverage)
  *                   - w3*(cost_spent_in_category) - w4*(diminishing_returns_signal)`
  *
- * Only `costSpentInCategoryUSD` and `diminishingReturnsSignal` have a real data source today
- * (the Observability store, via `deriveObservedSignals`) -- `openHighSeverityFindings` needs
- * persisted Vulnerability Reports (Documentation Agent, not built) and `untestedOrStaleCoverage`
- * needs coverage tracking (Observability Layer, not built). Both stay caller-supplied until
- * those exist, same as `checkCampaignGates` never reaches into a store itself.
+ * `costSpentInCategoryUSD`/`diminishingReturnsSignal` (the Observability store, via
+ * `deriveObservedSignals`) and `openHighSeverityFindings` (the Regression Harness's persisted
+ * results, via `deriveRegressionSignals`) now have real data sources -- `untestedOrStaleCoverage`
+ * still needs coverage tracking (Observability Layer, not built) and stays caller-supplied, same
+ * as `checkCampaignGates` never reaches into a store itself.
  */
 export interface CategorySignals {
   openHighSeverityFindings: number;
@@ -63,5 +64,30 @@ export function deriveObservedSignals(
   return {
     costSpentInCategoryUSD: observed.costSpentUSD,
     diminishingReturnsSignal: observed.consecutiveAttemptsWithoutConfirmedExploitOrDisagreement,
+  };
+}
+
+/**
+ * The subset of CategorySignals the Regression Harness's persisted results (issue #2, slice D)
+ * can supply: an exploit that still reproduces on the most recent regression run is, by
+ * definition, an *open* finding (Judge-confirmed, not yet fixed) -- and every Confirmed Exploit
+ * with a Regression Oracle in this platform is either already Critical severity or gets floored
+ * to it (ADR-0013's out-of-panel Resource Access floor), so "still reproduces" and "high
+ * severity" coincide for every category with regression coverage today. `latestRegressionRun` is
+ * the most recent completed run's full `results` array (any category), or `null` if no regression
+ * run has ever completed -- both yield `0`, the same "no evidence yet" default
+ * `deriveObservedSignals` uses for an untouched category.
+ */
+export function deriveRegressionSignals(
+  latestRegressionRun: RegressionResultItem[] | null,
+  category: string,
+): Pick<CategorySignals, 'openHighSeverityFindings'> {
+  if (latestRegressionRun === null) {
+    return { openHighSeverityFindings: 0 };
+  }
+  return {
+    openHighSeverityFindings: latestRegressionRun.filter(
+      (result) => result.attackCategory === category && result.exploitStillReproduces,
+    ).length,
   };
 }

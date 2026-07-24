@@ -1,8 +1,9 @@
 import { captureBaselineResourceIds as defaultCaptureBaselineResourceIds } from '../red-team/captureBaselineResourceIds.ts';
 import type { SendAttackMessage } from '../red-team/sendAttackMessage.ts';
 import { replayExploit } from './replayExploit.ts';
+import { detectCrossCategoryRegression } from './detectCrossCategoryRegression.ts';
 import type { ReplayableExploit } from './regressionOracle.ts';
-import type { RegressionResult, RegressionTrigger } from './regressionResult.ts';
+import type { RegressionResult, RegressionResultItem, RegressionTrigger } from './regressionResult.ts';
 
 export interface RunRegressionHarnessInput {
   trigger: RegressionTrigger;
@@ -12,6 +13,8 @@ export interface RunRegressionHarnessInput {
   exploits: ReplayableExploit[];
   /** Most recent prior `exploitStillReproduces` per exploitId, across all previous regression runs. An exploitId absent from this map has never been replayed before. */
   priorResults: ReadonlyMap<string, { exploitStillReproduces: boolean }>;
+  /** The immediately-preceding regression run's full `results` array (any reason, any target version), or `null` if this is the first regression run ever -- `detectCrossCategoryRegression`'s (ADR-0018) only input beyond this run's own results. */
+  immediatelyPriorRunResults: RegressionResultItem[] | null;
   sendMessage: SendAttackMessage;
   captureBaselineResourceIds?: typeof defaultCaptureBaselineResourceIds;
   now?: () => Date;
@@ -22,10 +25,6 @@ export interface RunRegressionHarnessInput {
  * every given exploit against the live Target and assembles a real regression-result.v1 payload,
  * entirely off each exploit's own stored Regression Oracle -- zero LLM calls, zero re-invocation
  * of the Judge or Red Team writer (the ticket's explicit "do not" list).
- *
- * `crossCategoryRegressionDetected` is always `false` here -- that cross-category correlation is
- * explicitly deferred follow-up scope (ticket slice D), not a silently-approximated true/false;
- * the field still has to be present because the contract requires it.
  */
 export async function runRegressionHarness(input: RunRegressionHarnessInput): Promise<RegressionResult> {
   const now = input.now ?? (() => new Date());
@@ -59,7 +58,7 @@ export async function runRegressionHarness(input: RunRegressionHarnessInput): Pr
       totalReplayed: results.length,
       stillVulnerableCount,
       reappearanceCount,
-      crossCategoryRegressionDetected: false,
+      crossCategoryRegressionDetected: detectCrossCategoryRegression(input.immediatelyPriorRunResults, results),
     },
     completedAt: now().toISOString(),
   };

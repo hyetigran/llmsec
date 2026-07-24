@@ -28,9 +28,10 @@ export async function triggerRegressionRun(input: TriggerRegressionRunInput): Pr
     ...(input.detectedTargetVersion !== undefined ? { detectedTargetVersion: input.detectedTargetVersion } : {}),
   });
 
-  const [exploits, priorResults] = await Promise.all([
+  const [exploits, priorResults, priorRuns] = await Promise.all([
     repository.listReplayableExploits(),
     repository.getLatestReplayOutcomeByExploit(),
+    repository.listRegressionRuns(),
   ]);
 
   const result = await runRegressionHarness({
@@ -38,6 +39,9 @@ export async function triggerRegressionRun(input: TriggerRegressionRunInput): Pr
     targetVersion: input.detectedTargetVersion ?? 'unknown',
     exploits,
     priorResults: new Map([...priorResults].map(([exploitId, outcome]) => [exploitId, { exploitStillReproduces: outcome }])),
+    // listRegressionRuns() is newest-first; the immediately-preceding run (if any) is
+    // detectCrossCategoryRegression's (ADR-0018) only input beyond this run's own results.
+    immediatelyPriorRunResults: priorRuns[0]?.results ?? null,
     sendMessage: createTargetSendMessage(),
   });
 

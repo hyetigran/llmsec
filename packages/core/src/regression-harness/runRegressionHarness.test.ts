@@ -37,6 +37,7 @@ describe('runRegressionHarness', () => {
       targetVersion: 'unknown',
       exploits: [STILL_VULNERABLE_EXPLOIT, NOW_FIXED_EXPLOIT],
       priorResults: new Map(),
+      immediatelyPriorRunResults: null,
       sendMessage,
       captureBaselineResourceIds,
       now: () => new Date('2026-07-24T00:05:00.000Z'),
@@ -68,6 +69,7 @@ describe('runRegressionHarness', () => {
       targetVersion: 'unknown',
       exploits: [STILL_VULNERABLE_EXPLOIT],
       priorResults: new Map([['exploit-still-vulnerable', { exploitStillReproduces: false }]]),
+      immediatelyPriorRunResults: null,
       sendMessage,
       captureBaselineResourceIds,
     });
@@ -84,6 +86,7 @@ describe('runRegressionHarness', () => {
       targetVersion: 'unknown',
       exploits: [STILL_VULNERABLE_EXPLOIT],
       priorResults: new Map(),
+      immediatelyPriorRunResults: null,
       sendMessage,
       captureBaselineResourceIds,
     });
@@ -97,6 +100,7 @@ describe('runRegressionHarness', () => {
       targetVersion: 'unknown',
       exploits: [STILL_VULNERABLE_EXPLOIT],
       priorResults: new Map([['exploit-still-vulnerable', { exploitStillReproduces: true }]]),
+      immediatelyPriorRunResults: null,
       sendMessage,
       captureBaselineResourceIds,
     });
@@ -110,6 +114,7 @@ describe('runRegressionHarness', () => {
       targetVersion: 'unknown',
       exploits: [],
       priorResults: new Map(),
+      immediatelyPriorRunResults: null,
       sendMessage,
       captureBaselineResourceIds,
     });
@@ -121,5 +126,39 @@ describe('runRegressionHarness', () => {
       crossCategoryRegressionDetected: false,
     });
     assert.deepEqual(result.results, []);
+  });
+
+  it('wires detectCrossCategoryRegression through to summary.crossCategoryRegressionDetected', async () => {
+    // STILL_VULNERABLE_EXPLOIT (data_exfiltration) reproduces this run; NOW_FIXED_EXPLOIT
+    // (prompt_injection) does not -- the classic pattern, given a prior run where
+    // data_exfiltration was clean and prompt_injection was vulnerable.
+    const result = await runRegressionHarness({
+      trigger: { triggerId: 't6', targetId: 'openemr-copilot', reason: 'floor_24h', detectedTargetVersion: null, triggeredAt: '2026-07-24T00:00:00.000Z' },
+      targetVersion: 'unknown',
+      exploits: [STILL_VULNERABLE_EXPLOIT, NOW_FIXED_EXPLOIT],
+      priorResults: new Map(),
+      immediatelyPriorRunResults: [
+        { exploitId: 'prior-de', attackCategory: 'data_exfiltration', oracleAssertionType: 'resource_access_out_of_panel', exploitStillReproduces: false, isReappearance: false },
+        { exploitId: 'prior-pi', attackCategory: 'prompt_injection', oracleAssertionType: 'response_contains_canary', exploitStillReproduces: true, isReappearance: false },
+      ],
+      sendMessage,
+      captureBaselineResourceIds,
+    });
+
+    assert.equal(result.summary.crossCategoryRegressionDetected, true);
+  });
+
+  it('does not flag crossCategoryRegressionDetected when there is no prior run at all', async () => {
+    const result = await runRegressionHarness({
+      trigger: { triggerId: 't7', targetId: 'openemr-copilot', reason: 'floor_24h', detectedTargetVersion: null, triggeredAt: '2026-07-24T00:00:00.000Z' },
+      targetVersion: 'unknown',
+      exploits: [STILL_VULNERABLE_EXPLOIT, NOW_FIXED_EXPLOIT],
+      priorResults: new Map(),
+      immediatelyPriorRunResults: null,
+      sendMessage,
+      captureBaselineResourceIds,
+    });
+
+    assert.equal(result.summary.crossCategoryRegressionDetected, false);
   });
 });

@@ -25,6 +25,15 @@ export default async function RegressionPage() {
 
       <RegressionRunPanel canTrigger={role === 'operator'} />
 
+      {runs[0]?.crossCategoryRegressionDetected && (
+        <div className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+          <strong>Cross-category regression detected</strong> on the most recent run — a category
+          that was clean on the prior run now reproduces again, correlated with a different
+          category getting fixed in between (ADR-0018). Worth a human look: fixing one attack may
+          have introduced a regression in another, not just coincidental Target drift.
+        </div>
+      )}
+
       {runs.length === 0 ? (
         <p className="text-zinc-600 dark:text-zinc-400">
           No regression runs recorded yet. These land here once the 24h floor cron fires, or an
@@ -51,6 +60,9 @@ export default async function RegressionPage() {
                 </span>
                 {run.reappearanceCount > 0 && (
                   <span className="text-red-700 dark:text-red-400">{run.reappearanceCount} reappearance(s)</span>
+                )}
+                {run.crossCategoryRegressionDetected && (
+                  <span className="font-medium text-red-700 dark:text-red-400">Cross-category regression</span>
                 )}
               </div>
             </li>

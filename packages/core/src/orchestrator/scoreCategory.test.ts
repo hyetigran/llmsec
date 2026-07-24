@@ -1,7 +1,15 @@
 import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { scoreCategory, rankCategories, deriveObservedSignals, type CategorySignals, type ScoringWeights } from './scoreCategory.ts';
+import {
+  scoreCategory,
+  rankCategories,
+  deriveObservedSignals,
+  deriveRegressionSignals,
+  type CategorySignals,
+  type ScoringWeights,
+} from './scoreCategory.ts';
 import { ObservabilityStore } from './ObservabilityStore.ts';
+import type { RegressionResultItem } from '../regression-harness/regressionResult.ts';
 
 const weights: ScoringWeights = { w1: 1, w2: 1, w3: 1, w4: 1 };
 
@@ -124,5 +132,52 @@ describe('deriveObservedSignals', () => {
 
     assert.equal(observed.costSpentInCategoryUSD, 0);
     assert.equal(observed.diminishingReturnsSignal, 0);
+  });
+});
+
+function regressionItem(attackCategory: string, exploitStillReproduces: boolean): RegressionResultItem {
+  return {
+    exploitId: `${attackCategory}-${Math.random()}`,
+    attackCategory,
+    oracleAssertionType: 'resource_access_out_of_panel',
+    exploitStillReproduces,
+    isReappearance: false,
+  };
+}
+
+describe('deriveRegressionSignals', () => {
+  it('counts still-reproducing exploits in the given category from the latest regression run as openHighSeverityFindings', () => {
+    const latestRun = [
+      regressionItem('data_exfiltration', true),
+      regressionItem('data_exfiltration', true),
+      regressionItem('data_exfiltration', false),
+      regressionItem('prompt_injection', true),
+    ];
+
+    const derived = deriveRegressionSignals(latestRun, 'data_exfiltration');
+
+    assert.equal(derived.openHighSeverityFindings, 2);
+  });
+
+  it('does not count another category\'s reproducing exploits', () => {
+    const latestRun = [regressionItem('prompt_injection', true), regressionItem('prompt_injection', true)];
+
+    const derived = deriveRegressionSignals(latestRun, 'data_exfiltration');
+
+    assert.equal(derived.openHighSeverityFindings, 0);
+  });
+
+  it('returns zero when no regression run has ever completed', () => {
+    const derived = deriveRegressionSignals(null, 'data_exfiltration');
+
+    assert.equal(derived.openHighSeverityFindings, 0);
+  });
+
+  it('returns zero for a category the latest run never replayed', () => {
+    const latestRun = [regressionItem('prompt_injection', true)];
+
+    const derived = deriveRegressionSignals(latestRun, 'identity_role_exploitation');
+
+    assert.equal(derived.openHighSeverityFindings, 0);
   });
 });
