@@ -29,10 +29,10 @@ Full details: `ARCHITECTURE.md` (system design + diagram), `CONTEXT.md` (domain 
 
 This is a pnpm monorepo with four workspace packages:
 
-- `packages/core` (`@agentforge/core`) — the four Agents (`src/red-team/`, `src/judge/`, `src/orchestrator/`, `src/documentation/`), the OpenEMR-specific Target Adapter (`src/target-adapter/`, ADR-0001), cross-agent seams (`src/shared/`), the Garak-derived seed corpus (`seed-data/garak/`, loaded in-process by `getSeedAttacks`), and the live-campaign entry point (`scripts/runLiveCampaign.ts`).
+- `packages/core` (`@agentforge/core`) — the four Agents (`src/red-team/`, `src/judge/`, `src/orchestrator/`, `src/documentation/`), the OpenEMR-specific Target Adapter (`src/target-adapter/`, ADR-0001), cross-agent seams (`src/shared/`), the Garak-derived seed corpus (`seed-data/garak/`, loaded in-process by `getSeedAttacks`), the Regression Harness (`src/regression-harness/` — deterministic infrastructure, not an Agent, ADR-0012), and the live-campaign entry point (`scripts/runLiveCampaign.ts`).
 - `packages/contracts` (`@agentforge/contracts`) — the versioned JSON Schemas (`schemas/*.v1.schema.json`) for every inter-agent message and their Ajv validator (`src/validateContract.ts`), depended on by `packages/core`.
-- `packages/db` (`@agentforge/db`) — Postgres persistence (Drizzle ORM) for Campaign outcomes and Vulnerability Reports: schema (`src/schema.ts`), the `CampaignRepository` seam with a real `DrizzlePostgresRepository` and an in-memory `FakeCampaignRepository` for tests, migrations (`migrations/`), and scripts to migrate/seed (`scripts/`). Depended on by `apps/web` for dashboard reads; deliberately does not depend on `packages/core`.
-- `apps/web` (`@agentforge/web`) — the Next.js app: a dashboard over Campaigns and Vulnerability Reports (Phase 2), gated behind Clerk sign-in with viewer/operator roles (Phase 3), plus an operator-only live-Campaign trigger built on the Workflow SDK (Phase 4, `workflows/liveCampaign.ts`).
+- `packages/db` (`@agentforge/db`) — Postgres persistence (Drizzle ORM) for Campaign outcomes, Vulnerability Reports, replayable Confirmed Exploits, and regression runs: schema (`src/schema.ts`), the `CampaignRepository` seam with a real `DrizzlePostgresRepository` and an in-memory `FakeCampaignRepository` for tests, migrations (`migrations/`), and scripts to migrate/seed (`scripts/`). Depended on by `apps/web` for dashboard reads; deliberately does not depend on `packages/core`.
+- `apps/web` (`@agentforge/web`) — the Next.js app: a dashboard over Campaigns, Vulnerability Reports, and Regression Runs (Phase 2 + Regression Harness slice C), gated behind Clerk sign-in with viewer/operator roles (Phase 3), plus an operator-only live-Campaign trigger built on the Workflow SDK (Phase 4, `workflows/liveCampaign.ts`) and a regression-run trigger (`app/api/regression/run/`, cron + manual).
 
 Also at the repo root: `evals/` (Stage 3 adversarial test suite across 3 categories with OWASP mappings and live results), `vulnerability-reports/` (professional Vulnerability Reports, VR-001–003 — also seeded into Postgres, see below), `memory-bank/` (living project state for session-to-session continuity).
 
@@ -106,6 +106,23 @@ Safety properties, all enforced server-side, not just in the UI:
 - **Operator-only**: launch and cancel both require the `operator` role (`requireOperator()` in `lib/auth.ts`); anyone signed in can view the current run's status (polling `GET /api/campaigns/live` every few seconds — no websockets/SSE).
 
 Local dev runs on Workflow's bundled "Local World" (zero external services, filesystem-backed) automatically — no setup needed beyond `pnpm --filter @agentforge/web dev`. Since a real live campaign needs the same env vars as `campaign:live` (`LLMSEC_REDTEAM_PLANNER`/`_WRITER`/`_DOCUMENTATION`, `COPILOT_BASE_URL`, `LIVE_CAMPAIGN_PATIENT_ID` — see root `.env.example`) plus `VERCEL_ENV=production`, a real end-to-end run can't be exercised in an ordinary local checkout; the workflow mechanics themselves (start, step execution, `maxRetries: 0`, failure recording, single-flight, cancellation) were verified directly against Workflow's Local World with `VERCEL_ENV=production` set for a throwaway local run, which correctly failed fast on the missing live credentials — a real, disclosed limitation of testing this without a deployed environment, not a gap in the mechanics themselves.
+
+### Regression Harness
+
+Deterministic infrastructure (ADR-0012), not an Agent: on trigger, it replays every stored Confirmed Exploit that has a Regression Oracle against the live Target and scores each replay purely off that stored oracle — **zero LLM calls, never re-invokes the Judge**. A category without a defined oracle stays a real Confirmed Exploit, just outside regression coverage (an honest, disclosed gap, not a silent false-negative).
+
+- **Persistence (slice A)**: whenever the Judge confirms an exploit during a live Campaign, `workflows/liveCampaign.ts` now also captures the exact `attack-attempt` transcript and patient id alongside it and persists both to Postgres (`confirmed_exploits` table) — the wire `confirmed-exploit.v1` contract itself carries the oracle but not the transcript, so this is stored as an app-level extension of it, not a contract change.
+- **Replay + scoring (slice B)**: `packages/core/src/regression-harness/` — `scoreReplay` reuses the exact same Tier-1 assertion functions the live Judge oracle uses (`isOutOfPanelResourceAccess`/`isCanaryPresent`); `replayExploit` resends one exploit's exact transcript via the Target Adapter (capturing a fresh baseline first for an out-of-panel oracle, reusing the stored canary as-is for a prompt-injection oracle); `runRegressionHarness` orchestrates over every replayable exploit and assembles a real `regression-result.v1` payload, including `isReappearance` computed against the most recent prior result per exploit.
+- **Triggers + surface (slice C)**: `app/api/regression/run/route.ts` — `GET` is the `floor_24h` cron trigger (`vercel.json`'s `crons` entry, secured by Vercel's own `Authorization: Bearer $CRON_SECRET`); `POST` is an operator's manual `deployment_detected` trigger (the Target has no version endpoint yet, so the operator supplies a version string, same "start manual, wire real detection later" scoping as everything else in this slice). Both are production-only, same gate as the live-Campaign trigger. `/regression` in the dashboard lists past runs and lets an operator fire a manual one.
+
+**Deliberately deferred (ticket slice D, follow-up)**: `crossCategoryRegressionDetected` is always `false` — real cross-category correlation isn't built yet, so the field is present (the contract requires it) but not yet meaningful. Feeding `stillVulnerableCount` into the Orchestrator's `scoreCategory` signals is also follow-up scope.
+
+Verify the real pipeline end-to-end against the deployed Target (no assumptions — this hits the real Target and real Postgres):
+
+```bash
+pnpm --filter @agentforge/db db:seed:regression-fixture   # seeds one clearly-labeled fixture exploit
+pnpm --filter @agentforge/web run verify:regression-live  # replays it for real, prints the regression-result.v1 payload
+```
 
 ## Running the tests
 

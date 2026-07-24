@@ -37,3 +37,12 @@ const HALT_REASON_LABELS: Record<string, string> = {
 export function haltReasonLabel(reason: string): string {
   return HALT_REASON_LABELS[reason] ?? reason;
 }
+
+const REGRESSION_TRIGGER_REASON_LABELS: Record<string, string> = {
+  floor_24h: '24h floor',
+  deployment_detected: 'Deployment detected',
+};
+
+export function regressionTriggerReasonLabel(reason: string): string {
+  return REGRESSION_TRIGGER_REASON_LABELS[reason] ?? reason;
+}

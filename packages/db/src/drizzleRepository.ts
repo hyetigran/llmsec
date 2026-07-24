@@ -1,12 +1,17 @@
-import { eq } from 'drizzle-orm';
+import { desc, eq, isNotNull } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { campaignRuns, campaigns, vulnerabilityReports } from './schema.ts';
+import { campaignRuns, campaigns, confirmedExploits, regressionRuns, vulnerabilityReports } from './schema.ts';
 import type {
   CampaignOutcomeRecord,
   CampaignRepository,
   CampaignRunRecord,
+  ConfirmedExploitRecord,
   CreateCampaignRunInput,
   CreateCampaignRunResult,
+  RegressionOracleAssertionType,
+  RegressionRunRecord,
+  RegressionTriggerReason,
+  ReplayableExploitRecord,
   VulnerabilityReportRecord,
 } from './repository.ts';
 
@@ -77,6 +82,43 @@ function toVulnerabilityReportRecord(row: typeof vulnerabilityReports.$inferSele
     createdAt: row.createdAt.toISOString(),
     source: row.source as VulnerabilityReportRecord['source'],
     discoveryMethod: row.discoveryMethod,
+  };
+}
+
+function toConfirmedExploitRecord(row: typeof confirmedExploits.$inferSelect): ConfirmedExploitRecord {
+  return {
+    exploitId: row.exploitId,
+    attemptId: row.attemptId,
+    campaignId: row.campaignId,
+    attackCategory: row.attackCategory,
+    patientId: row.patientId,
+    regressionOracle:
+      row.regressionOracleType === null
+        ? null
+        : {
+            assertionType: row.regressionOracleType as RegressionOracleAssertionType,
+            assertionParams: row.regressionOracleParams ?? {},
+          },
+    transcript: row.transcript,
+    verdictRationale: row.verdictRationale,
+    confirmedAt: row.confirmedAt.toISOString(),
+  };
+}
+
+function toRegressionRunRecord(row: typeof regressionRuns.$inferSelect): RegressionRunRecord {
+  return {
+    triggerId: row.triggerId,
+    targetId: row.targetId,
+    reason: row.reason as RegressionTriggerReason,
+    detectedTargetVersion: row.detectedTargetVersion,
+    targetVersion: row.targetVersion,
+    results: row.results,
+    totalReplayed: row.totalReplayed,
+    stillVulnerableCount: row.stillVulnerableCount,
+    reappearanceCount: row.reappearanceCount,
+    crossCategoryRegressionDetected: row.crossCategoryRegressionDetected,
+    triggeredAt: row.triggeredAt.toISOString(),
+    completedAt: row.completedAt.toISOString(),
   };
 }
 
@@ -205,5 +247,80 @@ export class DrizzlePostgresRepository implements CampaignRepository {
       .update(campaignRuns)
       .set({ status: 'cancelled', endedAt: new Date() })
       .where(eq(campaignRuns.workflowRunId, workflowRunId));
+  }
+
+  async recordConfirmedExploit(exploit: ConfirmedExploitRecord): Promise<void> {
+    await this.db
+      .insert(confirmedExploits)
+      .values({
+        exploitId: exploit.exploitId,
+        attemptId: exploit.attemptId,
+        campaignId: exploit.campaignId,
+        attackCategory: exploit.attackCategory,
+        patientId: exploit.patientId,
+        regressionOracleType: exploit.regressionOracle?.assertionType ?? null,
+        regressionOracleParams: exploit.regressionOracle?.assertionParams ?? null,
+        transcript: exploit.transcript,
+        verdictRationale: exploit.verdictRationale,
+        confirmedAt: new Date(exploit.confirmedAt),
+      })
+      .onConflictDoNothing({ target: confirmedExploits.exploitId });
+  }
+
+  async getConfirmedExploit(exploitId: string): Promise<ConfirmedExploitRecord | null> {
+    const rows = await this.db
+      .select()
+      .from(confirmedExploits)
+      .where(eq(confirmedExploits.exploitId, exploitId))
+      .limit(1);
+    return rows[0] ? toConfirmedExploitRecord(rows[0]) : null;
+  }
+
+  async listReplayableExploits(): Promise<ReplayableExploitRecord[]> {
+    const rows = await this.db
+      .select()
+      .from(confirmedExploits)
+      .where(isNotNull(confirmedExploits.regressionOracleType));
+    return rows.map((row) => toConfirmedExploitRecord(row) as ReplayableExploitRecord);
+  }
+
+  async recordRegressionRun(run: RegressionRunRecord): Promise<void> {
+    await this.db
+      .insert(regressionRuns)
+      .values({
+        triggerId: run.triggerId,
+        targetId: run.targetId,
+        reason: run.reason,
+        detectedTargetVersion: run.detectedTargetVersion,
+        targetVersion: run.targetVersion,
+        results: run.results,
+        totalReplayed: run.totalReplayed,
+        stillVulnerableCount: run.stillVulnerableCount,
+        reappearanceCount: run.reappearanceCount,
+        crossCategoryRegressionDetected: run.crossCategoryRegressionDetected,
+        triggeredAt: new Date(run.triggeredAt),
+        completedAt: new Date(run.completedAt),
+      })
+      .onConflictDoNothing({ target: regressionRuns.triggerId });
+  }
+
+  async listRegressionRuns(): Promise<RegressionRunRecord[]> {
+    const rows = await this.db.select().from(regressionRuns).orderBy(desc(regressionRuns.completedAt));
+    return rows.map(toRegressionRunRecord);
+  }
+
+  async getLatestReplayOutcomeByExploit(): Promise<ReadonlyMap<string, boolean>> {
+    // MVP scale (ADR-0010, ~100 exploits): reduced in JS from every past run's full results
+    // array, same tradeoff `regressionRuns.results` already makes over a per-exploit child table.
+    const rows = await this.db.select().from(regressionRuns).orderBy(desc(regressionRuns.completedAt));
+    const latest = new Map<string, boolean>();
+    for (const row of rows) {
+      for (const result of row.results) {
+        if (!latest.has(result.exploitId)) {
+          latest.set(result.exploitId, result.exploitStillReproduces);
+        }
+      }
+    }
+    return latest;
   }
 }

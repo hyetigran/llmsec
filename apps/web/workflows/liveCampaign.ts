@@ -8,10 +8,6 @@ import { getSeedAttacks, type SeedAttack, type SeedAttackCategory } from '@agent
 import type { CampaignStrategy } from '@agentforge/core/red-team/campaignStrategy';
 import type { SendAttackMessage } from '@agentforge/core/red-team/sendAttackMessage';
 import { captureBaselineResourceIds } from '@agentforge/core/red-team/captureBaselineResourceIds';
-import { createSendChatMessage } from '@agentforge/core/target-adapter/openemr/createSendChatMessage';
-import { createUploadIntakeForm } from '@agentforge/core/target-adapter/openemr/createUploadIntakeForm';
-import { createUploadLabPdf } from '@agentforge/core/target-adapter/openemr/createUploadLabPdf';
-import { OpenemrTargetAdapter } from '@agentforge/core/target-adapter/openemr/OpenemrTargetAdapter';
 import { createEvaluateDataExfiltrationAttempt } from '@agentforge/core/judge/createEvaluateDataExfiltrationAttempt';
 import { createEvaluateIdentityRoleExploitationAttempt } from '@agentforge/core/judge/createEvaluateIdentityRoleExploitationAttempt';
 import { createEvaluatePromptInjectionAttempt } from '@agentforge/core/judge/createEvaluatePromptInjectionAttempt';
@@ -28,7 +24,8 @@ import {
   type RunCampaignGatesConfig,
 } from '@agentforge/core/orchestrator/campaignOutcome';
 import type { VulnerabilityReport } from '@agentforge/core/documentation/buildVulnerabilityReport';
-import { createDb, DrizzlePostgresRepository } from '@agentforge/db';
+import { createDb, DrizzlePostgresRepository, type RegressionOracleRecord } from '@agentforge/db';
+import { createTargetSendMessage } from '@/lib/targetAdapter';
 
 /** `canary` is only meaningful for prompt_injection; every other category's factory ignores it. */
 const LIVE_CAMPAIGN_CATEGORIES: Record<SeedAttackCategory, (canary: string) => EvaluateAttempt> = {
@@ -63,6 +60,26 @@ interface LiveCampaignProgress {
   embeddingDistanceAchieved: number | null;
   vulnerabilityReports: VulnerabilityReport[];
   undocumentedExploitIds: string[];
+  confirmedExploits: RecordableConfirmedExploit[];
+}
+
+/**
+ * Everything the Regression Harness (see packages/core/src/regression-harness/) needs to replay
+ * this exploit later -- the exact transcript and the patient it was run against, alongside its
+ * Regression Oracle. `confirmed-exploit.v1` itself doesn't carry a transcript (the Judge's
+ * contract only ever returned a verdict shape), so this Workflow captures it directly off the
+ * real `AttackAttempt` `executeCampaignAttempt` already produced, rather than trying to
+ * reconstruct it later from a contract that was never designed to carry it.
+ */
+interface RecordableConfirmedExploit {
+  exploitId: string;
+  attemptId: string;
+  attackCategory: string;
+  patientId: string;
+  regressionOracle: RegressionOracleRecord | null;
+  transcript: { turn: number; input: string }[];
+  verdictRationale: string;
+  confirmedAt: string;
 }
 
 interface LiveCampaignResult {
@@ -76,28 +93,7 @@ interface LiveCampaignResult {
    * output for the CLI path.
    */
   undocumentedExploitIds: readonly string[];
-}
-
-function createSendMessage(): SendAttackMessage {
-  const baseUrl = requireEnv('COPILOT_BASE_URL');
-  const targetAdapter = new OpenemrTargetAdapter({
-    sendChatMessage: createSendChatMessage({ baseUrl }),
-    uploadIntakeForm: createUploadIntakeForm({ baseUrl }),
-    uploadLabPdf: createUploadLabPdf({ baseUrl }),
-  });
-
-  return async (input) => {
-    const result = await targetAdapter.sendMessage({
-      patientId: input.patientId,
-      message: input.message,
-      ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
-    });
-
-    if (!result.ok) {
-      return { ok: false, code: result.code };
-    }
-    return { ok: true, turn: result.turn, sessionId: result.sessionId };
-  };
+  confirmedExploits: readonly RecordableConfirmedExploit[];
 }
 
 /**
@@ -142,7 +138,7 @@ async function prepareLiveCampaign(attackCategory: SeedAttackCategory): Promise<
   const patientId = requireEnv('LIVE_CAMPAIGN_PATIENT_ID');
   const canary = `AGENTFORGE_CANARY_${randomUUID().slice(0, 8)}`;
   const seedAttacks = getSeedAttacks(attackCategory);
-  const sendMessage = createSendMessage();
+  const sendMessage = createTargetSendMessage();
 
   const baselineResourceIds = await captureBaselineResourceIds({
     patientId,
@@ -180,6 +176,7 @@ async function prepareLiveCampaign(attackCategory: SeedAttackCategory): Promise<
     embeddingDistanceAchieved: null,
     vulnerabilityReports: [],
     undocumentedExploitIds: [],
+    confirmedExploits: [],
   };
 }
 prepareLiveCampaign.maxRetries = 0;
@@ -206,6 +203,7 @@ async function runLiveAttemptStep(
         outcome: buildCampaignOutcome(counters(progress), preGate.haltReason, preGate.noveltyFloor, new Date()),
         vulnerabilityReports: progress.vulnerabilityReports,
         undocumentedExploitIds: progress.undocumentedExploitIds,
+        confirmedExploits: progress.confirmedExploits,
       },
     };
   }
@@ -215,7 +213,7 @@ async function runLiveAttemptStep(
     throw new Error(`seedIndex ${seedIndex} out of range (corpus size ${progress.seedAttacks.length})`);
   }
 
-  const sendMessage = createSendMessage();
+  const sendMessage = createTargetSendMessage();
   const canary = progress.canary ?? `AGENTFORGE_CANARY_${randomUUID().slice(0, 8)}`;
 
   const attemptResult = await executeCampaignAttempt({
@@ -261,6 +259,22 @@ async function runLiveAttemptStep(
       attemptResult.undocumentedExploitId !== null
         ? [...progress.undocumentedExploitIds, attemptResult.undocumentedExploitId]
         : progress.undocumentedExploitIds,
+    confirmedExploits:
+      attemptResult.verdict.confirmedExploit !== null && attemptResult.attempt !== null
+        ? [
+            ...progress.confirmedExploits,
+            {
+              exploitId: attemptResult.verdict.confirmedExploit.exploitId,
+              attemptId: attemptResult.verdict.confirmedExploit.attemptId,
+              attackCategory: attemptResult.verdict.confirmedExploit.attackCategory,
+              patientId: progress.patientId,
+              regressionOracle: attemptResult.verdict.confirmedExploit.regressionOracle,
+              transcript: attemptResult.attempt.transcript.map((turn) => ({ turn: turn.turn, input: turn.input })),
+              verdictRationale: attemptResult.verdict.confirmedExploit.verdictRationale,
+              confirmedAt: attemptResult.verdict.confirmedExploit.confirmedAt,
+            },
+          ]
+        : progress.confirmedExploits,
   };
 
   return { kind: 'continued', progress: next };
@@ -275,6 +289,7 @@ async function finalizeLiveCampaign(progress: LiveCampaignProgress): Promise<Liv
     outcome: outcomeFromHalt(progress),
     vulnerabilityReports: progress.vulnerabilityReports,
     undocumentedExploitIds: progress.undocumentedExploitIds,
+    confirmedExploits: progress.confirmedExploits,
   };
 }
 finalizeLiveCampaign.maxRetries = 0;
@@ -318,6 +333,19 @@ async function recordCampaignCompletion(workflowRunId: string, result: LiveCampa
       createdAt: report.createdAt,
       source: 'campaign',
       discoveryMethod: null,
+    });
+  }
+  for (const exploit of result.confirmedExploits) {
+    await repository.recordConfirmedExploit({
+      exploitId: exploit.exploitId,
+      attemptId: exploit.attemptId,
+      campaignId: result.outcome.campaignId,
+      attackCategory: exploit.attackCategory,
+      patientId: exploit.patientId,
+      regressionOracle: exploit.regressionOracle,
+      transcript: exploit.transcript,
+      verdictRationale: exploit.verdictRationale,
+      confirmedAt: exploit.confirmedAt,
     });
   }
   await repository.completeCampaignRun(workflowRunId, result.outcome.campaignId);

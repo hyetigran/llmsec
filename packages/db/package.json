@@ -21,7 +21,8 @@
     "test:integration": "tsx --env-file=../../.env --test \"src/**/*.integration.test.ts\"",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file=../../.env scripts/migrate.ts",
-    "db:seed:historical": "tsx --env-file=../../.env scripts/seedHistoricalReports.ts"
+    "db:seed:historical": "tsx --env-file=../../.env scripts/seedHistoricalReports.ts",
+    "db:seed:regression-fixture": "tsx --env-file=../../.env scripts/seedReplayableExploit.ts"
   },
   "dependencies": {
     "drizzle-orm": "0.44.6",

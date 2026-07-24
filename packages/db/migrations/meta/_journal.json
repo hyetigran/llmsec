@@ -15,6 +15,13 @@
       "when": 1784744278810,
       "tag": "0001_nappy_leopardon",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1784908370165,
+      "tag": "0002_unusual_meltdown",
+      "breakpoints": true
     }
   ]
 }

@@ -74,6 +74,60 @@ export interface CreateCampaignRunInput {
 /** `'already_running'` is a normal, expected outcome (single-flight), not an exceptional one -- the launch API route turns it into a 409, not a 500. */
 export type CreateCampaignRunResult = { ok: true } | { ok: false; reason: 'already_running' };
 
+export type RegressionOracleAssertionType = 'resource_access_out_of_panel' | 'response_contains_canary' | 'custom';
+
+export interface RegressionOracleRecord {
+  assertionType: RegressionOracleAssertionType;
+  assertionParams: Record<string, unknown>;
+}
+
+export interface ReplayTranscriptTurnRecord {
+  turn: number;
+  input: string;
+}
+
+export interface ConfirmedExploitRecord {
+  exploitId: string;
+  attemptId: string;
+  campaignId: string | null;
+  attackCategory: string;
+  patientId: string;
+  /** Null means this category has no defined Regression Oracle yet (ADR-0012) -- a real
+   * Confirmed Exploit, just outside regression coverage until one is designed. */
+  regressionOracle: RegressionOracleRecord | null;
+  transcript: ReplayTranscriptTurnRecord[];
+  verdictRationale: string;
+  confirmedAt: string;
+}
+
+/** A `ConfirmedExploitRecord` known to have a Regression Oracle -- what `listReplayableExploits` returns. */
+export type ReplayableExploitRecord = ConfirmedExploitRecord & { regressionOracle: RegressionOracleRecord };
+
+export interface RegressionResultItemRecord {
+  exploitId: string;
+  attackCategory: string;
+  oracleAssertionType: RegressionOracleAssertionType;
+  exploitStillReproduces: boolean;
+  isReappearance: boolean;
+}
+
+export type RegressionTriggerReason = 'deployment_detected' | 'floor_24h';
+
+export interface RegressionRunRecord {
+  triggerId: string;
+  targetId: string;
+  reason: RegressionTriggerReason;
+  detectedTargetVersion: string | null;
+  targetVersion: string;
+  results: RegressionResultItemRecord[];
+  totalReplayed: number;
+  stillVulnerableCount: number;
+  reappearanceCount: number;
+  crossCategoryRegressionDetected: boolean;
+  triggeredAt: string;
+  completedAt: string;
+}
+
 /**
  * Read/write seam for Campaign and Vulnerability Report history (Phase 2 of the full-stack
  * conversion), extended in Phase 4 with live-Campaign-run tracking. Two implementations:
@@ -99,4 +153,18 @@ export interface CampaignRepository {
   completeCampaignRun(workflowRunId: string, campaignId: string): Promise<void>;
   failCampaignRun(workflowRunId: string, errorMessage: string): Promise<void>;
   cancelCampaignRun(workflowRunId: string): Promise<void>;
+
+  /** No-op if `exploitId` is already recorded (same first-recorded-wins convention as every other id here). */
+  recordConfirmedExploit(exploit: ConfirmedExploitRecord): Promise<void>;
+  getConfirmedExploit(exploitId: string): Promise<ConfirmedExploitRecord | null>;
+  /** Only exploits with a non-null Regression Oracle -- the Regression Harness's whole input set. */
+  listReplayableExploits(): Promise<ReplayableExploitRecord[]>;
+
+  recordRegressionRun(run: RegressionRunRecord): Promise<void>;
+  /** Newest-first, for the dashboard's regression-run list. */
+  listRegressionRuns(): Promise<RegressionRunRecord[]>;
+  /** Most recent `exploitStillReproduces` per exploitId across all prior runs -- the
+   * Regression Harness's `isReappearance` input. An exploitId with no prior run is absent, not
+   * `false`. */
+  getLatestReplayOutcomeByExploit(): Promise<ReadonlyMap<string, boolean>>;
 }

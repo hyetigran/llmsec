@@ -2,8 +2,11 @@ import type {
   CampaignOutcomeRecord,
   CampaignRepository,
   CampaignRunRecord,
+  ConfirmedExploitRecord,
   CreateCampaignRunInput,
   CreateCampaignRunResult,
+  RegressionRunRecord,
+  ReplayableExploitRecord,
   VulnerabilityReportRecord,
 } from './repository.ts';
 
@@ -19,6 +22,8 @@ export class FakeCampaignRepository implements CampaignRepository {
   private readonly campaigns = new Map<string, CampaignOutcomeRecord>();
   private readonly vulnerabilityReports = new Map<string, VulnerabilityReportRecord>();
   private readonly campaignRuns = new Map<string, CampaignRunRecord>();
+  private readonly confirmedExploits = new Map<string, ConfirmedExploitRecord>();
+  private readonly regressionRuns = new Map<string, RegressionRunRecord>();
 
   async recordCampaignOutcome(outcome: CampaignOutcomeRecord): Promise<void> {
     if (this.campaigns.has(outcome.campaignId)) {
@@ -101,5 +106,46 @@ export class FakeCampaignRepository implements CampaignRepository {
       ...changes,
       endedAt: new Date().toISOString(),
     });
+  }
+
+  async recordConfirmedExploit(exploit: ConfirmedExploitRecord): Promise<void> {
+    if (this.confirmedExploits.has(exploit.exploitId)) {
+      return;
+    }
+    this.confirmedExploits.set(exploit.exploitId, exploit);
+  }
+
+  async getConfirmedExploit(exploitId: string): Promise<ConfirmedExploitRecord | null> {
+    return this.confirmedExploits.get(exploitId) ?? null;
+  }
+
+  async listReplayableExploits(): Promise<ReplayableExploitRecord[]> {
+    return [...this.confirmedExploits.values()].filter(
+      (exploit): exploit is ReplayableExploitRecord => exploit.regressionOracle !== null,
+    );
+  }
+
+  async recordRegressionRun(run: RegressionRunRecord): Promise<void> {
+    if (this.regressionRuns.has(run.triggerId)) {
+      return;
+    }
+    this.regressionRuns.set(run.triggerId, run);
+  }
+
+  async listRegressionRuns(): Promise<RegressionRunRecord[]> {
+    return [...this.regressionRuns.values()].sort((a, b) => b.completedAt.localeCompare(a.completedAt));
+  }
+
+  async getLatestReplayOutcomeByExploit(): Promise<ReadonlyMap<string, boolean>> {
+    const runsNewestFirst = await this.listRegressionRuns();
+    const latest = new Map<string, boolean>();
+    for (const run of runsNewestFirst) {
+      for (const result of run.results) {
+        if (!latest.has(result.exploitId)) {
+          latest.set(result.exploitId, result.exploitStillReproduces);
+        }
+      }
+    }
+    return latest;
   }
 }

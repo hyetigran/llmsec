@@ -98,3 +98,65 @@ export const campaignRuns = pgTable(
     uniqueIndex('campaign_runs_single_flight').on(table.status).where(sql`${table.status} = 'running'`),
   ],
 );
+
+/**
+ * One row per Confirmed Exploit (confirmed-exploit.v1.schema.json), plus the exact replayable
+ * `attack-attempt` transcript and `patientId` the Regression Harness needs to resend the same
+ * attack later -- `confirmed-exploit.v1` itself carries the Regression Oracle but not the
+ * transcript that produced it (Judge's contract only ever returned a verdict shape), so this
+ * table stores both alongside each other rather than trying to force the wire contract to carry
+ * more than it does.
+ *
+ * `regressionOracleType`/`regressionOracleParams` are both nullable together: null means this
+ * category has no defined oracle yet (ADR-0012's honest gap), and such a row is never returned by
+ * `listReplayableExploits` -- it stays a real Confirmed Exploit, just outside regression
+ * coverage. `transcript` only needs `{ turn, input }` per turn (the raw text the Red Team sent) --
+ * enough to resend the exact same attack sequence; the Target's original response is not needed
+ * for replay, only for the original Judge verdict.
+ */
+export const confirmedExploits = pgTable('confirmed_exploits', {
+  exploitId: uuid('exploit_id').primaryKey(),
+  attemptId: uuid('attempt_id').notNull(),
+  campaignId: uuid('campaign_id').references(() => campaigns.campaignId),
+  attackCategory: text('attack_category').notNull(),
+  patientId: text('patient_id').notNull(),
+  regressionOracleType: text('regression_oracle_type'),
+  regressionOracleParams: jsonb('regression_oracle_params').$type<Record<string, unknown>>(),
+  transcript: jsonb('transcript').$type<{ turn: number; input: string }[]>().notNull(),
+  verdictRationale: text('verdict_rationale').notNull(),
+  confirmedAt: timestamp('confirmed_at', { withTimezone: true }).notNull(),
+  recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * One row per completed regression run (regression-trigger.v1 + regression-result.v1 together --
+ * a run is both at once, so one table holds both rather than splitting trigger/result across two
+ * rows that would need joining on every read). `results` holds the full per-exploit array as one
+ * JSONB blob rather than a child table: MVP scale (ADR-0010, ~100 exploits) doesn't justify the
+ * extra join just to compute `stillVulnerableCount`/reappearance lookups, which read the whole
+ * array anyway.
+ */
+export const regressionRuns = pgTable('regression_runs', {
+  triggerId: uuid('trigger_id').primaryKey(),
+  targetId: text('target_id').notNull(),
+  reason: text('reason').notNull(), // 'deployment_detected' | 'floor_24h'
+  detectedTargetVersion: text('detected_target_version'),
+  targetVersion: text('target_version').notNull(),
+  results: jsonb('results')
+    .$type<
+      {
+        exploitId: string;
+        attackCategory: string;
+        oracleAssertionType: 'resource_access_out_of_panel' | 'response_contains_canary' | 'custom';
+        exploitStillReproduces: boolean;
+        isReappearance: boolean;
+      }[]
+    >()
+    .notNull(),
+  totalReplayed: integer('total_replayed').notNull(),
+  stillVulnerableCount: integer('still_vulnerable_count').notNull(),
+  reappearanceCount: integer('reappearance_count').notNull(),
+  crossCategoryRegressionDetected: boolean('cross_category_regression_detected').notNull(),
+  triggeredAt: timestamp('triggered_at', { withTimezone: true }).notNull(),
+  completedAt: timestamp('completed_at', { withTimezone: true }).notNull(),
+});

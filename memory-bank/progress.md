@@ -48,7 +48,7 @@
 - [ ] Postgres Exploit Database write path — the Judge Tier-1 functions are pure and don't persist anything yet
 - [ ] The Orchestrator's LLM tie-break step (once per Campaign, over the scoring shortlist) — needs its own model/provider decision, not yet made; item 11 only built the deterministic scoring half
 - [ ] Vulnerability Report persistence + coverage tracking — needed before `openHighSeverityFindings`/`untestedOrStaleCoverage` (item 11's scoring formula) can be real instead of caller-supplied; item 14's `ObservabilityStore.getVulnerabilityReports()` is in-memory only and per-Campaign-run, not a persisted cross-Campaign store
-- [ ] Regression Harness + Postgres Exploit Database
+- [x] Regression Harness + Postgres Exploit Database (GitLab issue #1, slices A+B+C) — replays every stored Confirmed Exploit with a Regression Oracle against the live Target, scored with zero LLM calls via the same Tier-1 assertion functions the Judge oracle uses; verified for real against the deployed Target + Neon Postgres. Cross-category regression detection (slice D) is explicitly deferred, not silently approximated.
 - [ ] Observability Layer (logs/metrics/coverage/cost)
 - [ ] An actual scheduler/cron/Orchestrator hook that calls `checkGoldenSetSchedule`/`runJudgeGoldenSet`/`checkVerdictConsistency` during a real Campaign run — item 16 built the dataset and the "is it due" decision, but nothing outside tests invokes any of it yet
 - [ ] Severity Floor + Critical approval UI/path
